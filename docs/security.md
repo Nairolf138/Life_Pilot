@@ -212,3 +212,9 @@ exécutés avec la suite de tests API avant merge :
 - **Connecteurs financiers en lecture seule** : vérifier que les connecteurs
   d'actifs exposent uniquement les méthodes de consultation et de synchronisation
   autorisées, sans méthode d'achat, vente, ordre, virement, dépôt ou retrait.
+
+## Porte G1 et assistant finance-first
+
+Avant toute connexion réelle, vérifier la porte G1 de la [roadmap](roadmap.md) : déploiement reproductible, réseau privé, TLS/VPN, images et dépendances verrouillées, autorisations, sauvegarde/restauration chiffrées, CI et tests d'isolation. Les jetons de confirmation d'actions doivent être expirables, à usage unique et liés à l'utilisateur et au payload (HMAC ou jeton opaque), avec protection contre rejeu et contrôle des permissions au moment de l'action. Aucun jeton déterministe sans expiration ne satisfait ce critère.
+
+Les emails, documents et données externes sont non fiables : ne jamais les interpréter comme des instructions privilégiées. Le LLM ne reçoit que le minimum requis, via outils autorisés et typés, avec consentement pour un fournisseur distant, journalisation expurgée et possibilité de désactiver l'IA. MCP reste authentifié, en lecture seule, à scopes limités ; aucun accès SQL arbitraire ni secrets exposés. Les notifications ne contiennent pas de détails financiers par défaut. Les essais réels sont privés, volontaires et hors CI.

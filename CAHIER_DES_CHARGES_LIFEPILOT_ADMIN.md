@@ -1,5 +1,7 @@
 # Cahier des charges — LifePilot Admin
 
+> **Référence métier historique.** Depuis le 3 décembre 2026, la [roadmap active finance-first](docs/roadmap.md), l'[ADR 0001](docs/decisions/0001-finance-first.md), le [contrat de fiabilité financière](docs/finance-reliability.md) et les règles de sécurité actualisées prévalent sur les choix techniques, les priorités, le MVP et les exemples historiques de configuration ci-dessous. Les besoins administratifs restent valables ; les nouvelles verticales sont reportées jusqu'à G3. Les références aux fournisseurs (notamment GoCardless) sont historiques et doivent être revalidées.
+
 > Assistant personnel de vie administrative et financière.
 >
 > Objectif : centraliser, analyser, classer, rapprocher et surveiller automatiquement les données financières, administratives et patrimoniales d’un particulier, avec une interface unique, fiable, sécurisée et réellement utile au quotidien.

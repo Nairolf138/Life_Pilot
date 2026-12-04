@@ -1,5 +1,7 @@
 # Architecture Life Pilot
 
+> Mise à jour finance-first : la [décision ADR 0001](decisions/0001-finance-first.md) et la [roadmap active](roadmap.md) priment. Ce document décrit une cible, non une stack opérationnelle certifiée. Les composants asynchrones et vectoriels sont introduits uniquement si nécessaires.
+
 Ce document décrit l'architecture cible de Life Pilot : sources de données, connecteurs, base, moteurs métier, interfaces, séparation des responsabilités et briques futures d'IA.
 
 ## Schéma global
@@ -48,7 +50,7 @@ flowchart LR
   subgraph Storage[Stockage]
     Postgres[(PostgreSQL)]
     MinIO[(MinIO / S3 documents)]
-    Qdrant[(Qdrant futur)]
+    Vector[(pgvector optionnel)]
   end
 
   subgraph Interfaces[Interfaces]
@@ -85,8 +87,8 @@ flowchart LR
 
   Engines --> Postgres
   Engines --> MinIO
-  DocEngine -. embeddings futurs .-> Qdrant
-  AssistantEngine -. contexte futur .-> Qdrant
+  DocEngine -. embeddings futurs .-> Vector
+  AssistantEngine -. contexte futur .-> Vector
   AssistantEngine -. génération future .-> LLM
 
   Services --> Postgres
@@ -106,7 +108,7 @@ flowchart LR
 | Stockage fichiers | MinIO compatible S3 | PDFs, images, exports et documents bruts hors base relationnelle. |
 | Automatisation | n8n | Workflows externes, rappels, ingestion e-mail, automatisations planifiées ou webhook. |
 | Tests | Pytest, fixtures, tests d'intégration | Validation des services backend, connecteurs, flux document-finance. |
-| IA future | Qdrant + LLM | Recherche vectorielle, RAG documentaire, assistant conversationnel enrichi. |
+| IA future | pgvector + LLM | Recherche vectorielle, RAG documentaire, assistant conversationnel enrichi. |
 
 Le choix principal est de garder la logique documentaire, financière et IA côté Python, car l'écosystème Python est plus adapté à l'OCR, au parsing de PDF, au traitement de données et aux pipelines d'embeddings. Le frontend reste en TypeScript afin d'isoler l'expérience utilisateur de la logique métier lourde.
 
@@ -208,19 +210,19 @@ Le stockage documentaire est volontairement séparé en deux niveaux :
 - **MinIO / S3** pour les fichiers bruts : PDF, images, exports CSV, pièces justificatives et artefacts issus de l'OCR.
 - **PostgreSQL** pour les métadonnées : propriétaire, type de document, statut d'extraction, statut de classification, hash, taille, dates, liens métier, droits d'accès et références d'objet MinIO.
 
-Cette séparation évite de gonfler la base relationnelle avec des binaires volumineux, facilite la sauvegarde/restauration, permet une politique de rétention indépendante et prépare une migration future vers un stockage S3 managé. Les contenus textuels extraits peuvent être conservés en base lorsqu'ils sont utiles aux recherches classiques, tandis que les embeddings futurs seront stockés dans Qdrant.
+Cette séparation évite de gonfler la base relationnelle avec des binaires volumineux, facilite la sauvegarde/restauration, permet une politique de rétention indépendante et prépare une migration future vers un stockage S3 managé. Les contenus textuels extraits peuvent être conservés en base lorsqu'ils sont utiles aux recherches classiques, tandis que les embeddings futurs seront stockés dans pgvector.
 
-## Place future de Qdrant et du LLM
+## Place future de pgvector et du LLM
 
-Qdrant et le LLM ne sont pas dans le chemin critique initial. Leur place cible est additive :
+La recherche SQL/documentaire est prioritaire. pgvector est une extension PostgreSQL optionnelle à évaluer après mesure du besoin ; Qdrant n'est envisageable qu'avec un ADR distinct. Ni la recherche vectorielle ni le LLM ne sont dans le chemin critique initial. Leur place cible est additive :
 
-- **Qdrant** stockera les embeddings de documents, transactions enrichies, contrats, rappels et notes utiles à la recherche sémantique.
+- **pgvector** stockera les embeddings de documents, transactions enrichies, contrats, rappels et notes utiles à la recherche sémantique.
 - **Le LLM** servira à la synthèse, à l'explication, à l'assistance conversationnelle et à l'aide à la préparation fiscale ou administrative.
 - **L'API** restera le point d'entrée unique : elle contrôlera l'authentification, le périmètre utilisateur, les prompts, les outils disponibles et les garde-fous.
 - **Les workers** produiront ou mettront à jour les embeddings après extraction documentaire, import financier ou correction manuelle.
-- **PostgreSQL** restera la source de vérité ; Qdrant contiendra un index dérivé et reconstructible.
+- **PostgreSQL** restera la source de vérité ; pgvector contiendra un index dérivé et reconstructible.
 
-Flux futur typique : document stocké dans MinIO, métadonnées et texte dans PostgreSQL, job `indexing` dans Redis, embedding créé par worker, vecteur écrit dans Qdrant, puis assistant RAG appelé via l'API avec contexte filtré par utilisateur et permissions.
+Flux futur typique : document stocké dans MinIO, métadonnées et texte dans PostgreSQL, job `indexing` dans Redis, embedding créé par worker, vecteur écrit dans pgvector, puis assistant RAG appelé via l'API avec contexte filtré par utilisateur et permissions.
 
 ## Conventions d'évolution
 
@@ -228,4 +230,8 @@ Flux futur typique : document stocké dans MinIO, métadonnées et texte dans Po
 - Ajouter un connecteur uniquement derrière une interface stable ou un service dédié.
 - Ajouter un worker pour toute tâche qui risque de dépasser le temps acceptable d'une requête HTTP.
 - Ne jamais utiliser n8n comme base métier : les workflows déclenchent ou coordonnent, l'API et PostgreSQL décident et persistent.
-- Garder Qdrant et les sorties LLM reconstructibles à partir des sources stockées et des données PostgreSQL.
+- Garder pgvector et les sorties LLM reconstructibles à partir des sources stockées et des données PostgreSQL.
+
+## Invariants finance-first
+
+Les connecteurs externes sont en lecture seule. Enable Banking est candidat prioritaire sous réserve de validation des conditions ; GoCardless est historique. Binance/eToro exigent un accès réel vérifié et des imports de secours. Les calculs de patrimoine, passifs, FX, CFD, budgets et projections suivent le [contrat financier](finance-reliability.md). Les événements et alertes sont déterministes ; l'IA explique les résultats, via outils typés et MCP authentifié en lecture seule. Les services internes ne sont pas exposés publiquement. Les portes G1–G6 gouvernent le passage en production.

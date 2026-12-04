@@ -1,96 +1,54 @@
-# Life Pilot
+# LifePilot
 
-Life Pilot est un assistant administratif et financier personnel pensé pour centraliser, automatiser et fiabiliser les tâches du quotidien : suivi budgétaire, rappels administratifs, organisation documentaire, automatisations métier et préparation de tableaux de bord exploitables.
+Assistant personnel administratif et financier, auto-hébergé et proactif. LifePilot réunit les comptes bancaires, crédits, investissements, documents, contrats et échéances pour répondre à une question : **où en suis-je et que dois-je anticiper ?**
 
-## Vision du projet
+## Cap produit
 
-L’objectif est de construire une plateforme modulaire capable de :
+La priorité est désormais une tranche verticale financière fiable, utilisée quotidiennement par une seule personne, avant d'étendre les modules administratifs. LifePilot n'est ni un courtier, ni une banque, ni un conseiller financier réglementé. Il ne passe aucun ordre ni virement, ne télédéclare pas et ne résilie rien automatiquement.
 
-- agréger les informations personnelles utiles à la gestion administrative et financière ;
-- automatiser les workflows répétitifs via des intégrations dédiées ;
-- fournir une interface web claire pour consulter les données, déclencher des actions et suivre les statuts ;
-- exposer une API backend robuste pour orchestrer la logique métier ;
-- conserver une base de données versionnée, reproductible et facilement initialisable ;
-- documenter les choix techniques afin de faciliter la contribution et l’exploitation du projet.
+- Source de vérité : données vérifiables, datées, rapprochées et corrigibles.
+- Finance : comptes, soldes, dépenses, crédits, Binance, eToro, patrimoine net et prévision de trésorerie.
+- Administration : factures, contrats, véhicule, justificatifs et préparation fiscale ; fonctions existantes préservées.
+- IA : explication des résultats métier, réponses contextualisées et propositions, jamais calcul financier faisant autorité ni action externe autonome.
+- Proactivité : synthèses utiles et alertes rares, dédupliquées, configurables et explicables.
+- Confidentialité : lecture seule externe, auto-hébergement, secrets hors Git, données minimales envoyées aux fournisseurs IA avec consentement.
 
-## Structure du dépôt
+## État du dépôt
 
-```text
-.
-├── apps/
-│   ├── web/                 # Application Next.js
-│   └── api/                 # API backend
-├── database/
-│   ├── migrations/          # Migrations SQL versionnées
-│   └── seeds/               # Données initiales et jeux de démarrage
-├── workflows/
-│   └── n8n/                 # Workflows n8n exportés
-├── scripts/                 # Scripts utilitaires locaux ou CI
-├── docs/                    # Documentation technique
-└── tests/
-    ├── fixtures/            # Jeux de données fictifs
-    └── integration/         # Tests d’intégration
-```
+Audit statique du 3 décembre 2026 sur main, avant cette réorientation. La présence d'un fichier ne prouve pas qu'un flux fonctionne en production.
 
-## Prérequis prévus
+| Domaine | État observé |
+| --- | --- |
+| API FastAPI, interface Next.js, SQL | Implémentations présentes ; déploiement complet à valider |
+| Imports CSV, catégorisation, synthèses mensuelles | Services et tests présents |
+| Documents, OCR, rapprochements, contrats, véhicules, fiscalité | Implémentations partielles à préserver et tester |
+| Banque, Binance, eToro | Interfaces de connecteurs ; méthodes externes non implémentées |
+| Patrimoine net | Agrégat partiel ; dettes et conversion FX à traiter |
+| Assistant | Réponses SQL/règles structurées ; pas de LLM intégré constaté |
+| Notifications | Services et workflows présents ; exécution périodique réelle à valider |
+| Production | Bloquée jusqu'à validation des critères de la phase 1 |
 
-Les outils exacts seront verrouillés au fur et à mesure de l’initialisation des modules. La cible actuelle est :
+Voir [l'état technique détaillé](docs/current-state.md).
 
-- Node.js LTS pour l’application web et les outils JavaScript/TypeScript ;
-- un gestionnaire de paquets JavaScript, idéalement `pnpm` ;
-- Docker et Docker Compose pour les services locaux ;
-- une base de données SQL compatible avec les migrations du projet ;
-- n8n pour concevoir, tester et exporter les workflows d’automatisation.
+## Architecture
 
-## Commandes locales prévues
+Monolithe modulaire : Next.js + FastAPI + PostgreSQL ; MinIO pour les fichiers si nécessaire ; Redis/workers pour les traitements longs lorsque justifiés ; n8n pour l'orchestration externe. PostgreSQL demeure la source de vérité. Les fournisseurs de données et de modèles IA sont interchangeables derrière des interfaces. La recherche vectorielle est reportée ; pgvector sera évalué avant d'introduire Qdrant.
 
-Ces commandes documentent l’intention du futur environnement de développement. Elles seront activées lorsque les modules correspondants seront initialisés.
+## Développement
 
-```bash
-# Installer les dépendances du monorepo
-pnpm install
+Le dépôt contient déjà `apps/web`, `apps/api`, `database/migrations`, `workflows/n8n`, `scripts` et `tests`. Prérequis cibles : Node LTS/pnpm, Python (voir `apps/api/pyproject.toml`), Docker Compose, PostgreSQL. Copier `.env.example` dans un fichier local non versionné et utiliser uniquement des secrets de développement et des fixtures fictives.
 
-# Lancer l’application web Next.js
-pnpm --filter web dev
+**Ne pas considérer `docker compose up --build` comme opérationnel tant que les Dockerfiles, migrations et tests de démarrage n'ont pas été validés. Ne pas connecter de vrais comptes ni exposer la stack sur Internet avant le passage des portes de sécurité.** La phase 1 doit fournir une procédure reproductible et vérifiée.
 
-# Lancer l’API backend
-pnpm --filter api dev
+## Documents de référence
 
-# Lancer la stack locale Docker Compose (services applicatifs et dépendances)
-docker compose --env-file .env up --build
+- [Roadmap active et critères de sortie](docs/roadmap.md) : ordre de développement normatif.
+- [Architecture](docs/architecture.md) et [décisions finance-first](docs/decisions/0001-finance-first.md).
+- [Contrat de fiabilité financière](docs/finance-reliability.md).
+- [Sécurité](docs/security.md), [modèle de données](docs/data-model.md), [workflows n8n](docs/workflows-n8n.md).
+- [Cahier des charges historique](CAHIER_DES_CHARGES_LIFEPILOT_ADMIN.md) : exigences métier conservées ; les nouvelles décisions et la roadmap priment pour le séquencement et les choix techniques.
+- [Consignes de contribution](AGENTS.md).
 
-# Appliquer les migrations SQL
-pnpm db:migrate
+## Prochaine étape
 
-# Charger les données initiales
-pnpm db:seed
-
-# Exécuter les tests d’intégration
-pnpm test:integration
-
-# Exporter ou synchroniser les workflows n8n
-pnpm workflows:export
-```
-
-## Statut des modules
-
-| Module | Emplacement | Statut | Description |
-| --- | --- | --- | --- |
-| Application web | `apps/web/` | À initialiser | Interface utilisateur Next.js. |
-| API backend | `apps/api/` | À initialiser | Services applicatifs et logique métier. |
-| Base de données - migrations | `database/migrations/` | À initialiser | Historique SQL versionné. |
-| Base de données - seeds | `database/seeds/` | À initialiser | Données de démarrage locales. |
-| Workflows n8n | `workflows/n8n/` | À initialiser | Automatisations exportées depuis n8n. |
-| Scripts utilitaires | `scripts/` | À initialiser | Aide au développement, à la CI et aux opérations. |
-| Documentation technique | `docs/` | À initialiser | Décisions d’architecture, procédures et conventions. |
-| Fixtures de test | `tests/fixtures/` | À initialiser | Données fictives réutilisables par les tests. |
-| Tests d’intégration | `tests/integration/` | À initialiser | Scénarios de validation de bout en bout. |
-
-## Prochaines étapes
-
-1. Initialiser le workspace et le gestionnaire de paquets.
-2. Créer le squelette Next.js dans `apps/web/`.
-3. Définir le framework backend dans `apps/api/`.
-4. Choisir le moteur SQL et l’outil de migration.
-5. Ajouter les premiers workflows n8n exportés.
-6. Mettre en place les premiers tests d’intégration.
+Terminer la phase 1 : rendre la stack démarrable, testable, sauvegardable et sûre, puis livrer les connecteurs un par un avec données de test et preuves de synchronisation réelle. Aucune nouvelle verticale administrative avant la validation des phases 1 à 3, sauf correction ou dépendance indispensable.
