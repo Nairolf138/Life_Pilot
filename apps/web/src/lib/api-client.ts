@@ -16,7 +16,8 @@ export class ApiError extends Error {
 }
 
 const buildUrl = (path: string): string => {
-  const baseUrl = env.apiUrl.endsWith("/") ? env.apiUrl : `${env.apiUrl}/`;
+  const apiUrl = typeof window === "undefined" ? process.env.API_URL ?? env.apiUrl : env.apiUrl;
+  const baseUrl = apiUrl.endsWith("/") ? apiUrl : `${apiUrl}/`;
   return new URL(path.replace(/^\//, ""), baseUrl).toString();
 };
 

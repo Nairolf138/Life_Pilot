@@ -36,9 +36,7 @@ Monolithe modulaire : Next.js + FastAPI + PostgreSQL ; MinIO pour les fichiers s
 
 ## Développement
 
-Le dépôt contient déjà `apps/web`, `apps/api`, `database/migrations`, `workflows/n8n`, `scripts` et `tests`. Prérequis cibles : Node LTS/pnpm, Python (voir `apps/api/pyproject.toml`), Docker Compose, PostgreSQL. Copier `.env.example` dans un fichier local non versionné et utiliser uniquement des secrets de développement et des fixtures fictives.
-
-**Ne pas considérer `docker compose up --build` comme opérationnel tant que les Dockerfiles, migrations et tests de démarrage n'ont pas été validés. Ne pas connecter de vrais comptes ni exposer la stack sur Internet avant le passage des portes de sécurité.** La phase 1 doit fournir une procédure reproductible et vérifiée.
+La [procédure de développement local](docs/developpement-local.md) décrit le démarrage Compose, les migrations et les tests avec des données synthétiques. La phase 1 conditionne toute utilisation avec des comptes réels ou une exposition publique.
 
 ## Documents de référence
 

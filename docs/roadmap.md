@@ -12,8 +12,8 @@ Décision du 3 décembre 2026. Cette feuille de route remplace l'ancien séquenc
 
 ## Phase 1 — Socle fiable et sécurité (P0, prochaine livraison)
 
-- [ ] LP1-01 : inventorier les dépendances et verrouiller versions/lockfiles ; Dockerfiles API/Web, configuration Compose cohérente, démarrage avec healthchecks ; secrets de développement uniquement.
-- [ ] LP1-02 : migrations SQL ordonnées, reproductibles et vérifiées sur base vierge et existante ; examiner les préfixes 002 en double ; stratégie sans perte des données.
+- [x] LP1-01 : inventorier les dépendances et verrouiller versions/lockfiles ; Dockerfiles API/Web, configuration Compose cohérente, démarrage avec healthchecks ; secrets de développement uniquement. [Vérifications du socle local](current-state.md#phase-1-socle-local)
+- [ ] LP1-02 : migrations SQL ordonnées, reproductibles et vérifiées sur base vierge et existante ; examiner les préfixes 002 en double ; stratégie sans perte des données. Démarrage vierge et reprise sur base journalisée vérifiés. Adoption des bases historiques à valider.
 - [ ] LP1-03 : CI lint/typecheck/build, tests unitaires, intégration PostgreSQL et contrôles de sécurité ; données synthétiques, aucune clé réelle dans CI.
 - [ ] LP1-04 : isoler PostgreSQL/Redis/MinIO/n8n sur réseau privé ; exposer uniquement les points d'entrée nécessaires via TLS/VPN ; désactiver les réglages obsolètes et verrouiller les images.
 - [ ] LP1-05 : authentification, autorisation par utilisateur, secrets, audit, rate limiting, contrôle fichiers ; jetons de confirmation HMAC ou opaques, expirables, à usage unique et liés à l'action.

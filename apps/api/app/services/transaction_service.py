@@ -10,7 +10,8 @@ from typing import Annotated
 from uuid import UUID
 
 from fastapi import Depends, HTTPException, status
-from sqlalchemy import text
+from sqlalchemy import bindparam, text
+from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.session import get_db_session
@@ -408,7 +409,7 @@ class TransactionService:
                 )
                 RETURNING {TRANSACTION_COLUMNS}
                 """
-            ),
+            ).bindparams(bindparam("raw_data_json", type_=JSONB)),
             {
                 "user_id": user_id,
                 "external_id_hash": external_id_hash,

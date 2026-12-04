@@ -1,0 +1,65 @@
+import asyncio
+import shutil
+from pathlib import Path
+
+import asyncpg
+import pytest
+from app.db.migrate import migrate
+
+SQL = Path(__file__).resolve().parents[2] / "database"
+
+
+@pytest.mark.asyncio
+async def test_migrations_replay_and_upgrade(isolated_database, tmp_path):
+    scripts = tmp_path / "database"
+    shutil.copytree(SQL, scripts)
+    url = isolated_database.render_as_string(hide_password=False)
+    first = await asyncpg.connect(url)
+    second = await asyncpg.connect(url)
+    try:
+        await asyncio.gather(migrate(first, scripts), migrate(second, scripts))
+        assert await first.fetchval("SELECT count(*) FROM lifepilot_migrations") == 8
+        assert (
+            await first.fetchval(
+                "SELECT requires_document FROM categories WHERE name = 'Assurances'"
+            )
+            is True
+        )
+        await first.execute(
+            "INSERT INTO users (email, password_hash) VALUES ('test@example.org', 'fixture')"
+        )
+        new_script = scripts / "migrations/007_test.sql"
+        new_script.write_text("CREATE TABLE migration_probe (id int); SELECT 1 / 0;")
+        with pytest.raises(asyncpg.DivisionByZeroError):
+            await migrate(first, scripts)
+        assert await first.fetchval("SELECT to_regclass('migration_probe')") is None
+        new_script.write_text("CREATE TABLE migration_probe (id int);")
+        await migrate(first, scripts)
+        assert await first.fetchval("SELECT count(*) FROM users") == 1
+        new_script.write_text("DROP TABLE migration_probe;")
+        with pytest.raises(ValueError, match="Historique incompatible"):
+            await migrate(first, scripts)
+        assert (
+            await first.fetchval("SELECT to_regclass('migration_probe')")
+            == "migration_probe"
+        )
+    finally:
+        await first.close()
+        await second.close()
+
+
+@pytest.mark.asyncio
+async def test_untracked_schema_is_preserved(isolated_database):
+    conn = await asyncpg.connect(
+        isolated_database.render_as_string(hide_password=False)
+    )
+    try:
+        await conn.execute(
+            "CREATE TABLE legacy (id int); INSERT INTO legacy VALUES (42)"
+        )
+        with pytest.raises(ValueError, match="sans historique"):
+            await migrate(conn, SQL)
+        assert await conn.fetchval("SELECT id FROM legacy") == 42
+        assert await conn.fetchval("SELECT to_regclass('lifepilot_migrations')") is None
+    finally:
+        await conn.close()

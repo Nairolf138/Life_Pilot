@@ -1,0 +1,13 @@
+**
+!package.json
+!pnpm-lock.yaml
+!pnpm-workspace.yaml
+!apps/
+!apps/web/
+!apps/web/package.json
+!apps/web/next-env.d.ts
+!apps/web/next.config.ts
+!apps/web/tsconfig.json
+!apps/web/src/
+!apps/web/src/**
+**/.env*
