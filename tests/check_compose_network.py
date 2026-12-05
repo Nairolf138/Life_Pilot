@@ -5,7 +5,16 @@ import json
 import re
 import subprocess
 
-COMPOSE = ("docker", "compose", "--profile", "redis", "--profile", "n8n", "--profile", "minio")
+COMPOSE = (
+    "docker",
+    "compose",
+    "--profile",
+    "redis",
+    "--profile",
+    "n8n",
+    "--profile",
+    "minio",
+)
 PRIVATE_NETWORKS = {
     "postgres": "data",
     "redis": "cache",
@@ -35,33 +44,69 @@ def check_config():
 
     automation = services["n8n"]["environment"]
     assert automation["DB_TYPE"] == "sqlite"
-    assert not any(key.startswith(("DB_POSTGRESDB_", "POSTGRES_")) for key in automation)
+    assert not any(
+        key.startswith(("DB_POSTGRESDB_", "POSTGRES_")) for key in automation
+    )
     assert {"SECRET_KEY", "JWT_SECRET", "DATABASE_URL"}.isdisjoint(automation)
     print("Configuration Compose privée vérifiée")
 
 
+def container_network_info(service):
+    container = compose("ps", "-q", service)
+    template = "{{json .HostConfig.PortBindings}} {{json .NetworkSettings.Networks}}"
+    output = subprocess.check_output(
+        ("docker", "inspect", "-f", template, container),
+        text=True,
+    )
+    bindings, networks = output.split(" ", 1)
+    return json.loads(bindings), json.loads(networks)
+
+
 def check_running():
     # L'API répond après les migrations et le Web la joint par son nom interne.
+    bindings, database_networks = container_network_info("postgres")
+    assert not bindings
+    (database_network,) = database_networks.values()
+    database_ip = database_network["IPAddress"]
+    assert database_ip
+
     for service, unreachable in (
         ("web", ["postgres", "redis", "minio", "n8n"]),
         ("n8n", ["postgres", "redis", "minio", "web"]),
     ):
         compose(
-            "exec", "-T", service, "node", "-e",
+            "exec",
+            "-T",
+            service,
+            "node",
+            "-e",
             """
             const assert = require("node:assert/strict");
             const dns = require("node:dns/promises");
+            const net = require("node:net");
             async function check() {
               const response = await fetch("http://api:8000/health", {
                 signal: AbortSignal.timeout(5000),
               });
               assert.equal(response.status, 200);
-              for (const host of process.argv.slice(1)) {
+              const [databaseIp, ...hosts] = process.argv.slice(1);
+              for (const host of hosts) {
                 await assert.rejects(dns.lookup(host), { code: "ENOTFOUND" });
+              }
+              const socket = net.connect({ host: databaseIp, port: 5432 });
+              try {
+                await assert.rejects(new Promise((resolve, reject) => {
+                  socket.on("connect", resolve);
+                  socket.on("error", reject);
+                  socket.setTimeout(1500, () => reject(new Error("TCP inaccessible")));
+                }));
+              } finally {
+                socket.destroy();
               }
             }
             check().catch(error => { console.error(error); process.exitCode = 1; });
             """,
+            database_ip,
             *unreachable,
         )
 
@@ -71,19 +116,19 @@ def check_running():
         "exec", "-T", "redis", "env", "-u", "REDISCLI_AUTH", "redis-cli", "ping"
     )
     assert unauthenticated.startswith("NOAUTH")
-    for service in ("postgres", "redis", "n8n"):
-        container = compose("ps", "-q", service)
-        bindings = subprocess.check_output(
-            ("docker", "inspect", "-f", "{{json .HostConfig.PortBindings}}", container),
-            text=True,
-        )
-        assert not json.loads(bindings), service
-    print("Accès API, isolement DNS, publications Docker et authentification Redis vérifiés")
+    for service in ("redis", "n8n"):
+        bindings, _ = container_network_info(service)
+        assert not bindings, service
+    print(
+        "Accès API, isolement DNS/TCP, publications Docker et authentification Redis vérifiés"
+    )
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--running", action="store_true", help="Vérifier aussi les conteneurs")
+    parser.add_argument(
+        "--running", action="store_true", help="Vérifier aussi les conteneurs"
+    )
     args = parser.parse_args()
     check_config()
     if args.running:

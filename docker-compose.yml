@@ -42,7 +42,7 @@ services:
     environment:
       MINIO_ROOT_USER: ${MINIO_ROOT_USER}
       MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-}
-      MINIO_REGION: ${MINIO_REGION}
+      MINIO_SITE_REGION: ${MINIO_SITE_REGION:-${MINIO_REGION:-}}
     entrypoint: ["/bin/sh", "-ec"]
     command:
       - |

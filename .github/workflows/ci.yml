@@ -79,7 +79,24 @@ jobs:
           sed -i "s/^REDIS_PASSWORD=$/REDIS_PASSWORD=$(openssl rand -hex 24)/" .env
           python3 tests/check_compose_network.py
       - run: docker compose --profile redis up --build --wait --wait-timeout 180
-      - run: bash tests/check_n8n_adoption.sh
+      - name: Transfert de n8n sur données synthétiques
+        run: |
+          migration_log="$RUNNER_TEMP/n8n-adoption.log"
+          if ! bash tests/check_n8n_adoption.sh > "$migration_log" 2>&1; then
+            summary="$(tail -n 25 "$migration_log" | tr '\n' ' ')"
+            printf '::error title=Transfert n8n::%s\n' "${summary//%/%25}"
+            exit 1
+          fi
+          tail -n 5 "$migration_log"
+      - name: Vérifier le manifeste MinIO d’origine
+        if: always()
+        run: |
+          if manifest="$(docker buildx imagetools inspect quay.io/minio/minio:RELEASE.2025-09-07T16-13-09Z 2>&1)"; then
+            result="$(sed -n 's/^Digest:[[:space:]]*//p' <<< "$manifest")"
+          else
+            result="${manifest%%$'\n'*}"
+          fi
+          printf '::notice title=Registre MinIO::%s\n' "${result//%/%25}"
       - run: docker compose --profile redis --profile n8n up --wait --wait-timeout 180
       - run: python3 tests/check_compose_network.py --running
       - if: always()
