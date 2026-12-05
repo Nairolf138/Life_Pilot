@@ -59,3 +59,28 @@ jobs:
             -o asyncio_default_fixture_loop_scope=function apps/api/tests tests
       - if: always()
         run: docker compose -p lifepilot-ci -f docker-compose.test.yml down -v
+
+  compose-network:
+    name: Réseau Compose
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      COMPOSE_PROJECT_NAME: lifepilot-network-ci
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+      - name: Préparer les paramètres de test
+        run: |
+          umask 077
+          cp .env.example .env
+          sed -i "s/^POSTGRES_PASSWORD=$/POSTGRES_PASSWORD=$(openssl rand -hex 24)/" .env
+          sed -i "s/^JWT_SECRET=$/JWT_SECRET=$(openssl rand -hex 32)/" .env
+          sed -i "s/^REDIS_PASSWORD=$/REDIS_PASSWORD=$(openssl rand -hex 24)/" .env
+          python3 tests/check_compose_network.py
+      - run: docker compose --profile redis up --build --wait --wait-timeout 180
+      - run: bash tests/check_n8n_adoption.sh
+      - run: docker compose --profile redis --profile n8n up --wait --wait-timeout 180
+      - run: python3 tests/check_compose_network.py --running
+      - if: always()
+        run: docker compose --profile redis --profile n8n down -v
