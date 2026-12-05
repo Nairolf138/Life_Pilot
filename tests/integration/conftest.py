@@ -12,6 +12,7 @@ from __future__ import annotations
 import os
 import sys
 from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from pathlib import Path
 from uuid import uuid4
 
@@ -40,19 +41,30 @@ def test_database_url() -> str:
 
 
 @pytest_asyncio.fixture
-async def isolated_database(test_database_url):
-    """Chaque test dispose de sa base jetable, même si la cible contient des données."""
+async def new_database(test_database_url):
+    """Crée des bases jetables sur l'instance PostgreSQL de test."""
     admin_url = make_url(test_database_url).set(drivername="postgresql")
     admin = await asyncpg.connect(admin_url.render_as_string(hide_password=False))
-    name = f"lifepilot_test_{uuid4().hex}"
-    try:
+
+    @asynccontextmanager
+    async def create_database():
+        name = f"lifepilot_test_{uuid4().hex}"
         await admin.execute(f'CREATE DATABASE "{name}"')
         try:
             yield admin_url.set(database=name)
         finally:
             await admin.execute(f'DROP DATABASE "{name}" WITH (FORCE)')
+
+    try:
+        yield create_database
     finally:
         await admin.close()
+
+
+@pytest_asyncio.fixture
+async def isolated_database(new_database):
+    async with new_database() as url:
+        yield url
 
 
 @pytest_asyncio.fixture

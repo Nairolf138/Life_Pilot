@@ -30,4 +30,18 @@ La tranche LP1-01 / LP1-02 ajoute les images API et Web, les dépendances verrou
 | Tests Python | 38 réussis, dont trois tests sur PostgreSQL 16. Le parcours synthétique couvre le rejeu de l’import, la provenance CSV, la facture et la synthèse mensuelle |
 | Migrations PostgreSQL | Démarrage vierge, exécutions concurrentes, reprise sur base journalisée, annulation d’un script en échec et refus d’un historique absent ou divergent |
 
-Dans le Cloud, les builds ont utilisé le certificat du proxy via un secret BuildKit temporaire. Le test simultané a utilisé des images recomposées à partir des systèmes de fichiers construits pour tenir dans le quota disque du moteur Docker. La commande complète `up --build --wait` reste à reproduire sur un hôte disposant d’assez d’espace. L’adoption d’une base sans journal, l’exécution des profils optionnels et la validation de G1 restent ouvertes.
+Dans le Cloud, les builds ont utilisé le certificat du proxy via un secret BuildKit temporaire. Le test simultané a utilisé des images recomposées à partir des systèmes de fichiers construits pour tenir dans le quota disque du moteur Docker. La commande complète `up --build --wait` reste à reproduire sur un hôte disposant d’assez d’espace. L’exécution des profils optionnels et la validation de G1 restent ouvertes.
+
+
+## Phase 1, adoption des bases historiques
+
+LP1-02 couvre une copie PostgreSQL 16 restaurée avec le schéma historique complet et le catalogue système initial. L’adoption compare la copie à une référence vierge construite avec les scripts historiques. Le démarrage standard continue d’exiger un journal compatible. [Procédure d’adoption](developpement-local.md#adopter-une-base-historique-sans-journal)
+
+| Vérification sur PostgreSQL 16.16 | Résultat |
+| --- | --- |
+| Adoption après `pg_dump` et `pg_restore` | Le journal contient huit entrées et le migrateur les accepte. Les identifiants, montants, devises, données sources et préférences du scénario sont conservés |
+| Démarrage après adoption | Dans un projet Compose isolé, PostgreSQL et l’API atteignent l’état `healthy`. `/health` répond avec le statut attendu et la base conserve le compte utilisateur synthétique |
+| Cas de refus | Un index manquant, un catalogue incomplet, une empreinte de référence modifiée et un second lancement sont détectés. Les tests contrôlent la préservation des données |
+| Régression | 42 tests réussis, dont sept sur PostgreSQL et le parcours CSV vers la synthèse mensuelle |
+
+La procédure refuse les schémas divergents et les installations partielles. Les preuves concernent des données synthétiques. La CI, la restauration complète et les vérifications de sécurité et de réseau restent nécessaires pour G1.

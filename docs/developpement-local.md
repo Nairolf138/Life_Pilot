@@ -32,7 +32,36 @@ L’API applique `001_initial_schema.sql`, le catalogue de catégories, puis les
 
 PostgreSQL verrouille l’exécution des migrations concurrentes. Le journal enregistre l’ordre et le SHA-256 de chaque fichier. Tout échec annule le lot en cours avec ses entrées de journal. Ajoutez les nouveaux scripts à la fin de l’ordre existant et conservez les fichiers déjà appliqués.
 
-Pour une base avec journal, la procédure reprend les migrations à la suite des entrées vérifiées. Pour une base créée avant ce journal, le démarrage échoue en laissant les données en place. Conservez le volume d’origine et travaillez à partir d’une sauvegarde restaurée dans un projet isolé. L’adoption exige de rapprocher le schéma et les effets des scripts déjà appliqués, notamment les catégories. Cette procédure d’adoption reste à valider avant de mettre à jour une base historique. Pour revenir à un schéma antérieur après une migration réussie, utilisez une sauvegarde correspondante dans un environnement isolé. Le journal détecte un jeu de scripts plus ancien et bloque le démarrage.
+Pour une base avec journal, la procédure reprend les migrations à la suite des entrées vérifiées. Pour revenir à un schéma antérieur après une migration réussie, restaurez une sauvegarde correspondante dans un environnement isolé. Le journal détecte un jeu de scripts plus ancien et bloque le démarrage.
+
+### Adopter une base historique sans journal
+
+Cette procédure couvre le schéma historique complet jusqu’à `006_create_tax_year_file_documents.sql` avec le catalogue système initial. Utilisez un nouveau projet Compose et un dump PostgreSQL au format personnalisé dans un répertoire privé hors du dépôt. Gardez le volume d’origine et la sauvegarde. Arrêtez les écritures sur la copie pendant toute l’opération.
+
+Préparez PostgreSQL et l’image API dans le projet isolé. Pour générer la base de référence, utilisez les huit scripts de la version `e7f2b61`, du schéma initial à la migration 006 en incluant le catalogue. Si le dépôt contient depuis des migrations supplémentaires, construisez l’image de référence à partir de ce commit.
+
+```sh
+docker compose -p lifepilot-adoption up --wait postgres
+docker compose -p lifepilot-adoption build api
+docker compose -p lifepilot-adoption exec -T postgres sh -eu -c '
+  pg_restore --username "$POSTGRES_USER" --dbname "$POSTGRES_DB" --single-transaction
+  createdb --username "$POSTGRES_USER" lifepilot_reference
+' < /chemin/prive/postgres.dump
+docker compose -p lifepilot-adoption run --rm --no-deps api sh -eu -c '
+  export DATABASE_URL="${DATABASE_URL%/*}/lifepilot_reference"
+  exec python -m app.db.migrate /srv/database
+'
+docker compose -p lifepilot-adoption exec -T postgres sh -eu -c '
+  export PGUSER="$POSTGRES_USER"
+  exec sh -s -- "$POSTGRES_DB" lifepilot_reference
+' < scripts/adopt_legacy_migrations.sh
+```
+
+Le script vérifie l’empreinte des huit entrées de référence et compare les dumps de schéma. Les propriétaires et les droits sont exclus de la comparaison. Il compare aussi les noms et types des catégories système globales. La seule écriture sur la copie est la création du journal et de ses entrées dans une transaction. Les identifiants, montants, devises, données sources et réglages documentaires restent ceux de la copie restaurée. L’horodatage du journal correspond à l’adoption.
+
+Si le schéma est partiel, contient des objets supplémentaires ou si le catalogue système diverge, le script échoue et laisse la copie utilisable pour diagnostic. Examinez l’écart sur la copie avant toute nouvelle tentative. Pour annuler l’adoption, repartez de la sauvegarde d’origine dans un nouveau projet isolé.
+
+Après adoption, démarrez l’API dans le projet isolé avec `docker compose -p lifepilot-adoption up --wait api`. Contrôlez `/health`, les huit entrées de migration et le résultat des lectures métier utilisées pour vérifier la sauvegarde. La preuve disponible porte sur une base historique synthétique. La revue des droits et la restauration complète des documents relèvent de G1.
 
 ## Dépendances et tests
 
@@ -49,11 +78,12 @@ corepack pnpm --filter web build
 corepack pnpm --filter web typecheck
 docker compose -p lifepilot-tests -f docker-compose.test.yml up --wait
 TEST_DATABASE_URL=postgresql+asyncpg://lifepilot:lifepilot@127.0.0.1:55432/lifepilot_test \
+  TEST_POSTGRES_CONTAINER="$(docker compose -p lifepilot-tests -f docker-compose.test.yml ps -q postgres-test)" \
   PYTHONPATH=apps/api apps/api/.venv/bin/python -m pytest -q \
   -o asyncio_default_fixture_loop_scope=function apps/api/tests tests
 docker compose -p lifepilot-tests -f docker-compose.test.yml down -v
 ```
 
-Le projet `lifepilot-tests` utilise une instance dédiée avec des identifiants fictifs. Chaque test d’intégration crée et supprime sa propre base. Le scénario métier vérifie le rejeu de l’import CSV, la transaction, la facture et la synthèse mensuelle. La suite vérifie aussi la confidentialité du texte extrait.
+Le projet `lifepilot-tests` utilise une instance dédiée avec des identifiants fictifs. Chaque test d’intégration crée et supprime sa propre base. Le scénario métier vérifie le rejeu de l’import CSV, la transaction, la facture et la synthèse mensuelle. La suite vérifie aussi la confidentialité du texte extrait. Les tests d’adoption utilisent les clients PostgreSQL du conteneur indiqué par `TEST_POSTGRES_CONTAINER`, ou ceux de l’hôte si la variable est absente. Utilisez les clients de l’image PostgreSQL 16 du dépôt pour reproduire le test.
 
 Les tests du socle couvrent PostgreSQL et le stockage local. Les profils optionnels, la revue du réseau, la restauration et la CI font partie des travaux restants de la phase 1.
