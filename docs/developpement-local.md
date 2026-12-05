@@ -86,4 +86,18 @@ docker compose -p lifepilot-tests -f docker-compose.test.yml down -v
 
 Le projet `lifepilot-tests` utilise une instance dédiée avec des identifiants fictifs. Chaque test d’intégration crée et supprime sa propre base. Le scénario métier vérifie le rejeu de l’import CSV, la transaction, la facture et la synthèse mensuelle. La suite vérifie aussi la confidentialité du texte extrait. Les tests d’adoption utilisent les clients PostgreSQL du conteneur indiqué par `TEST_POSTGRES_CONTAINER`, ou ceux de l’hôte si la variable est absente. Utilisez les clients de l’image PostgreSQL 16 du dépôt pour reproduire le test.
 
-Les tests du socle couvrent PostgreSQL et le stockage local. Les profils optionnels, la revue du réseau, la restauration et la CI font partie des travaux restants de la phase 1.
+## Intégration continue
+
+Le workflow [CI](../.github/workflows/ci.yml) déclenche les contrôles sur les pull requests et sur `main`. Il vérifie les lockfiles, audite les dépendances, exécute ESLint, TypeScript et le build Next.js, puis exécute Ruff et la suite Python sur l’instance PostgreSQL de test. Ruff contrôle les erreurs Python, les imports inutilisés, les règles Bugbear et les règles de compatibilité Python. Les tests de migration et le parcours CSV utilisent leurs propres bases jetables.
+
+Pour rejouer les contrôles de lint et d’audit localement avec les dépendances installées :
+
+```sh
+corepack pnpm audit
+corepack pnpm --filter web lint
+uv audit --project apps/api --locked
+uv run --project apps/api --no-sync ruff check \
+  --config apps/api/pyproject.toml --select E4,E7,E9,F,B,UP apps/api tests
+```
+
+La CI utilise exclusivement les fixtures synthétiques du dépôt. Les profils optionnels, la revue du réseau et la restauration complète font partie des travaux restants de la phase 1.

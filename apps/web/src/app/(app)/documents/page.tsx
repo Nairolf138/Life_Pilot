@@ -106,7 +106,7 @@ export default async function DocumentsPage({ searchParams }: DocumentsPageProps
 
       {isFallback ? (
         <Alert title="Documents indisponibles" variant="warning">
-          La liste des documents n'a pas pu être chargée depuis l'API.
+          La liste des documents n&apos;a pas pu être chargée depuis l&apos;API.
         </Alert>
       ) : null}
 

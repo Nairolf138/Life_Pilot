@@ -108,7 +108,7 @@ function InsightCard({ insight, section }: Readonly<{ insight: AssistantInsight;
           <p>Cette action est sensible : confirmez explicitement avant toute exécution hors de cette page.</p>
           {isConfirming ? (
             <div className="assistant-confirmation__actions">
-              <ActionButton onClick={() => { setIsConfirmed(true); setIsConfirming(false); }}>Confirmer l'action sensible</ActionButton>
+              <ActionButton onClick={() => { setIsConfirmed(true); setIsConfirming(false); }}>Confirmer l&apos;action sensible</ActionButton>
               <button className="secondary-button" type="button" onClick={() => setIsConfirming(false)}>Annuler</button>
             </div>
           ) : <ActionButton onClick={() => setIsConfirming(true)}>{isConfirmed ? "Action confirmée localement" : "Demander confirmation"}</ActionButton>}
