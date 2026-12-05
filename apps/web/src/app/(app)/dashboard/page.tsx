@@ -178,11 +178,11 @@ export default async function DashboardPage() {
     <section className="page-stack" data-api-endpoint={DASHBOARD_MONTHLY_SUMMARY_ENDPOINT}>
       <div className="page-header">
         <div>
-          <p className="eyebrow">Vue d'ensemble · {summary.month}</p>
+          <p className="eyebrow">Vue d&apos;ensemble · {summary.month}</p>
           <h2>Dashboard</h2>
           <p>
             Synthèse mensuelle des revenus, dépenses, épargne estimée, reste à vivre estimé
-            et points d'attention issus des transactions bancaires.
+            et points d&apos;attention issus des transactions bancaires.
           </p>
         </div>
         <ActionButton href="/transactions">Importer des transactions</ActionButton>
@@ -220,13 +220,13 @@ export default async function DashboardPage() {
 
       {isFallback ? (
         <Alert title="Synthèse indisponible" variant="warning">
-          La route {DASHBOARD_MONTHLY_SUMMARY_ENDPOINT} n'a pas pu être appelée depuis le frontend. Connectez-vous ou vérifiez l'API pour afficher les données réelles.
+          La route {DASHBOARD_MONTHLY_SUMMARY_ENDPOINT} n&apos;a pas pu être appelée depuis le frontend. Connectez-vous ou vérifiez l&apos;API pour afficher les données réelles.
         </Alert>
       ) : null}
 
       {assetsFallback ? (
         <Alert title="Patrimoine indisponible" variant="warning">
-          La route {ASSETS_SUMMARY_ENDPOINT} n'a pas pu être appelée depuis le frontend. Connectez-vous ou vérifiez l'API pour afficher les cartes patrimoniales réelles.
+          La route {ASSETS_SUMMARY_ENDPOINT} n&apos;a pas pu être appelée depuis le frontend. Connectez-vous ou vérifiez l&apos;API pour afficher les cartes patrimoniales réelles.
         </Alert>
       ) : null}
 
@@ -245,7 +245,7 @@ export default async function DashboardPage() {
         </div>
 
         <div className="page-card">
-          <h3>Points d'attention</h3>
+          <h3>Points d&apos;attention</h3>
           <DataTable
             caption="Contrôles qualité des transactions du mois"
             columns={["Élément", "Catégorie", "Volume"]}

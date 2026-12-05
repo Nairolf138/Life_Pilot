@@ -104,7 +104,7 @@ export default async function TaxPage() {
 
       {isFallback ? (
         <Alert title="API fiscale indisponible" variant="warning">
-          La page affiche la structure de checklist attendue. Les données réelles apparaîtront dès que l'API sera accessible.
+          La page affiche la structure de checklist attendue. Les données réelles apparaîtront dès que l&apos;API sera accessible.
         </Alert>
       ) : null}
 

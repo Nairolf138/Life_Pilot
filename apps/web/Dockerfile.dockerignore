@@ -5,6 +5,7 @@
 !apps/
 !apps/web/
 !apps/web/package.json
+!apps/web/.eslintrc.json
 !apps/web/next-env.d.ts
 !apps/web/next.config.ts
 !apps/web/tsconfig.json

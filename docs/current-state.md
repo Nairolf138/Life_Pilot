@@ -45,3 +45,20 @@ LP1-02 couvre une copie PostgreSQL 16 restaurée avec le schéma historique comp
 | Régression | 42 tests réussis, dont sept sur PostgreSQL et le parcours CSV vers la synthèse mensuelle |
 
 La procédure refuse les schémas divergents et les installations partielles. Les preuves concernent des données synthétiques. La CI, la restauration complète et les vérifications de sécurité et de réseau restent nécessaires pour G1.
+
+
+## Phase 1, dépendances et intégration continue
+
+L’audit de `main` au commit `b19eab1` a identifié six avis distincts dans les dépendances verrouillées. Les corrections sont ciblées sur deux chaînes de dépendances.
+
+| Chaîne | Correction | Avis |
+| --- | --- | --- |
+| `python-jose` 3.5.0 → `ecdsa` 0.19.2 | PyJWT 2.15.1 remplace `python-jose`. La vérification conserve HS256 et exige une expiration. Les deux bibliothèques signalées sortent du lockfile | [GHSA-3qf3-8w2g-rqmx](https://github.com/advisories/GHSA-3qf3-8w2g-rqmx), [GHSA-wj6h-64fc-37mp](https://github.com/advisories/GHSA-wj6h-64fc-37mp) |
+| Next.js 15.5.29 → PostCSS 8.4.31 | Une surcharge pnpm limitée à Next.js résout PostCSS en 8.5.34 | [GHSA-qx2v-qp2m-jg93](https://github.com/advisories/GHSA-qx2v-qp2m-jg93), [GHSA-6g55-p6wh-862q](https://github.com/advisories/GHSA-6g55-p6wh-862q), [GHSA-fxqj-rqcc-2cmp](https://github.com/advisories/GHSA-fxqj-rqcc-2cmp), [GHSA-r28c-9q8g-f849](https://github.com/advisories/GHSA-r28c-9q8g-f849) |
+
+Après correction, `pnpm audit` ne signale aucun avis et les métadonnées PyPI par version ne signalent aucun avis actif pour les 49 versions verrouillées de l’API. L’API OSV utilisée par `uv audit` est inaccessible depuis le Cloud. L’accès aux détails Dependabot est refusé avec les droits du connecteur.
+
+La suite locale compte 48 tests réussis, dont le parcours CSV jusqu’au tableau de bord sur PostgreSQL 16 et les contrôles des jetons d’accès et de rafraîchissement. Deux jetons fictifs émis avec l’ancienne bibliothèque ont été acceptés avec PyJWT. Le lint, le contrôle TypeScript et le build Web utilisent Node 22.23.5. [Commandes de vérification](developpement-local.md#intégration-continue)
+
+
+GitHub Actions a validé les jobs Web et API/PostgreSQL sur la PR #63, y compris les audits des deux écosystèmes. [Exécution de référence](https://github.com/Nairolf138/Life_Pilot/actions/runs/47465869305)

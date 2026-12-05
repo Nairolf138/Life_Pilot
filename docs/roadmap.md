@@ -14,7 +14,7 @@ Décision du 3 décembre 2026. Cette feuille de route remplace l'ancien séquenc
 
 - [x] LP1-01 : inventorier les dépendances et verrouiller versions/lockfiles ; Dockerfiles API/Web, configuration Compose cohérente, démarrage avec healthchecks ; secrets de développement uniquement. [Vérifications du socle local](current-state.md#phase-1-socle-local)
 - [x] LP1-02 : migrations SQL ordonnées, reproductibles et vérifiées sur base vierge et existante ; examiner les préfixes 002 en double ; stratégie sans perte des données. [Preuves de migration et d’adoption](current-state.md#phase-1-adoption-des-bases-historiques)
-- [ ] LP1-03 : CI lint/typecheck/build, tests unitaires, intégration PostgreSQL et contrôles de sécurité ; données synthétiques, aucune clé réelle dans CI.
+- [x] LP1-03 : CI lint/typecheck/build, tests unitaires, intégration PostgreSQL et contrôles de sécurité ; données synthétiques, aucune clé réelle dans CI. [Contrôles CI et résultats](current-state.md#phase-1-dépendances-et-intégration-continue)
 - [ ] LP1-04 : isoler PostgreSQL/Redis/MinIO/n8n sur réseau privé ; exposer uniquement les points d'entrée nécessaires via TLS/VPN ; désactiver les réglages obsolètes et verrouiller les images.
 - [ ] LP1-05 : authentification, autorisation par utilisateur, secrets, audit, rate limiting, contrôle fichiers ; jetons de confirmation HMAC ou opaques, expirables, à usage unique et liés à l'action.
 - [ ] LP1-06 : sauvegarde chiffrée hors machine, restauration testée en environnement isolé, procédure de mise à jour et de rollback.

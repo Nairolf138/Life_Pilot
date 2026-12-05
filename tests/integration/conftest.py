@@ -97,7 +97,7 @@ async def client(db_engine, tmp_path, monkeypatch):
     monkeypatch.setenv(
         "DATABASE_URL", db_engine.url.render_as_string(hide_password=False)
     )
-    monkeypatch.setenv("SECRET_KEY", "integration-test-secret")
+    monkeypatch.setenv("SECRET_KEY", "fixture-integration-jwt-key-only-for-tests")
     monkeypatch.setenv("STORAGE_LOCAL_ROOT", str(tmp_path / "documents"))
     monkeypatch.setenv("STORAGE_BACKEND", "local")
 
