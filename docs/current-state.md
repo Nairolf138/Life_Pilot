@@ -30,7 +30,7 @@ La tranche LP1-01 / LP1-02 ajoute les images API et Web, les dépendances verrou
 | Tests Python | 38 réussis, dont trois tests sur PostgreSQL 16. Le parcours synthétique couvre le rejeu de l’import, la provenance CSV, la facture et la synthèse mensuelle |
 | Migrations PostgreSQL | Démarrage vierge, exécutions concurrentes, reprise sur base journalisée, annulation d’un script en échec et refus d’un historique absent ou divergent |
 
-Dans le Cloud, les builds ont utilisé le certificat du proxy via un secret BuildKit temporaire. Le test simultané a utilisé des images recomposées à partir des systèmes de fichiers construits pour tenir dans le quota disque du moteur Docker. La commande complète `up --build --wait` reste à reproduire sur un hôte disposant d’assez d’espace. L’exécution des profils optionnels et la validation de G1 restent ouvertes.
+Dans le Cloud, les builds ont utilisé le certificat du proxy via un secret BuildKit temporaire. Le test simultané a utilisé des images recomposées à partir des systèmes de fichiers construits pour tenir dans le quota disque du moteur Docker. La commande complète `up --build --wait` avec les images d’origine est désormais couverte pour le socle par le job Réseau Compose. L’exécution des profils optionnels et la validation de G1 restent ouvertes.
 
 
 ## Phase 1, adoption des bases historiques
@@ -62,3 +62,12 @@ La suite locale compte 48 tests réussis, dont le parcours CSV jusqu’au tablea
 
 
 GitHub Actions a validé les jobs Web et API/PostgreSQL sur la PR #63, y compris les audits des deux écosystèmes. [Exécution de référence](https://github.com/Nairolf138/Life_Pilot/actions/runs/47465869305)
+
+
+## Phase 1, réseau Compose
+
+LP1-04 isole PostgreSQL et MinIO sur le réseau de données, Redis dans le réseau cache et n8n dans le réseau d’automatisation. Les services internes ne publient aucun port. Le Web et l’API gardent leurs points d’entrée de bouclage. L’accès distant repose sur un tunnel SSH via le VPN privé de l’hôte. [Topologie et procédure](developpement-local.md#réseau-et-accès-privé)
+
+GitHub Actions a construit les images originales depuis le checkout et démarré le socle avec Redis. Le profil n8n a atteint l’état `healthy` après transfert d’un workflow fictif de PostgreSQL vers SQLite. Les données métier de LifePilot restent dans PostgreSQL. [Preuves CI sur la PR #64](https://github.com/Nairolf138/Life_Pilot/pull/64/checks)
+
+Le manifeste de l’image MinIO d’origine renvoie HTTP 401 dans le Cloud et sur le runner GitHub. Compose rend le profil privé et exige une image adressée par digest pour le démarrage effectif. La disponibilité d’une image compatible, son démarrage et le chemin VPN/SSH sur l’hôte cible restent à vérifier.

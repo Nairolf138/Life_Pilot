@@ -4,7 +4,7 @@ Le projet Compose de développement utilise PostgreSQL 16, FastAPI et Next.js. L
 
 ## Démarrer depuis un clone vierge
 
-Installez Docker Engine avec BuildKit, le plugin Compose avec `--wait` et OpenSSL. Depuis la racine du dépôt, créez le fichier local pour un nouveau projet de test.
+Installez Docker Engine 28 ou ultérieur avec BuildKit, Compose 2.24 ou ultérieur et OpenSSL. Docker 28 corrige l’accès aux ports de bouclage depuis les hôtes voisins. Depuis la racine du dépôt, créez le fichier local pour un nouveau projet de test. [Publication de ports Docker](https://docs.docker.com/engine/network/port-publishing/)
 
 ```sh
 umask 077

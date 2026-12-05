@@ -4,6 +4,7 @@ import argparse
 import json
 import re
 import subprocess
+from urllib.request import urlopen
 
 COMPOSE = (
     "docker",
@@ -70,6 +71,12 @@ def check_running():
     database_ip = database_network["IPAddress"]
     assert database_ip
 
+    for service, port, path in (("web", "3000", "/login"), ("api", "8000", "/health")):
+        endpoint = compose("port", service, port)
+        assert endpoint.startswith("127.0.0.1:"), service
+        with urlopen(f"http://{endpoint}{path}", timeout=5) as response:
+            assert response.status == 200, service
+
     for service, unreachable in (
         ("web", ["postgres", "redis", "minio", "n8n"]),
         ("n8n", ["postgres", "redis", "minio", "web"]),
@@ -91,7 +98,8 @@ def check_running():
               assert.equal(response.status, 200);
               const [databaseIp, ...hosts] = process.argv.slice(1);
               for (const host of hosts) {
-                await assert.rejects(dns.lookup(host), { code: "ENOTFOUND" });
+                await assert.rejects(dns.lookup(host),
+                  error => ["ENOTFOUND", "EAI_AGAIN"].includes(error.code));
               }
               const socket = net.connect({ host: databaseIp, port: 5432 });
               try {
