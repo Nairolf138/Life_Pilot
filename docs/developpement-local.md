@@ -4,7 +4,7 @@ Le projet Compose de développement utilise PostgreSQL 16, FastAPI et Next.js. L
 
 ## Démarrer depuis un clone vierge
 
-Installez Docker Engine avec BuildKit, le plugin Compose avec `--wait` et OpenSSL. Depuis la racine du dépôt, créez le fichier local pour un nouveau projet de test.
+Installez Docker Engine 28 ou ultérieur avec BuildKit, Compose 2.24 ou ultérieur et OpenSSL. Docker 28 corrige l’accès aux ports de bouclage depuis les hôtes voisins. Depuis la racine du dépôt, créez le fichier local pour un nouveau projet de test. [Publication de ports Docker](https://docs.docker.com/engine/network/port-publishing/)
 
 ```sh
 umask 077
@@ -25,6 +25,65 @@ La commande API doit retourner `{"status":"ok","service":"api"}`, la page de con
 Gardez le mot de passe PostgreSQL au format hexadécimal pour son interpolation dans l’URL. Si un port est pris, changez `WEB_PORT` ou `API_PORT` et l’URL `NEXT_PUBLIC_*` correspondante, puis reconstruisez le Web. Les variables publiques sont intégrées au build et l’origine Web configure CORS. L’URL interne `http://api:8000` sert aux requêtes depuis le serveur Next.js.
 
 `docker compose -p lifepilot-dev down` arrête le projet et conserve ses volumes. Les scripts actuels de sauvegarde visent MinIO et n8n. La sauvegarde et la restauration du volume de documents local relèvent de LP1-06.
+
+## Réseau et accès privé
+
+Compose publie uniquement le Web et l’API sur `127.0.0.1`. Le navigateur appelle l’API via `NEXT_PUBLIC_API_URL` et Next.js l’atteint aussi par le réseau `frontend`. Les autres réseaux Compose sont internes.
+
+| Réseau | Services |
+| --- | --- |
+| `frontend` | Web, API |
+| `data` | API, PostgreSQL, MinIO dans son profil |
+| `automation` | API, n8n dans son profil |
+| `cache` | Redis dans son profil, réservé à un futur consommateur |
+
+Pour un accès distant privé, utilisez l’hôte joignable via le VPN et transférez les deux ports dans un tunnel SSH. Les URL publiques de développement et les ports du poste client doivent correspondre aux ports transférés. Exemple avec les ports par défaut :
+
+```sh
+ssh -NT \
+  -L 127.0.0.1:3000:127.0.0.1:3000 \
+  -L 127.0.0.1:8000:127.0.0.1:8000 \
+  compte@hote-vpn
+```
+
+Utilisez `http://localhost:3000` sur le poste client. La connexion SSH chiffre le transport à travers le VPN. PostgreSQL, Redis, MinIO et n8n s’administrent avec `docker compose exec` sur l’hôte. L’accès depuis Internet et les comptes réels restent soumis à G1.
+
+### Profils facultatifs
+
+- **Redis.** Choisissez un mot de passe de développement dans `REDIS_PASSWORD`, puis démarrez le profil `redis`. Son contrôle de santé vérifie `PONG` avec authentification.
+- **MinIO.** Fournissez `MINIO_IMAGE_REPOSITORY` et les 64 caractères de `MINIO_IMAGE_DIGEST` d’une image MinIO compatible, vérifiée et disponible dans un registre de confiance. La valeur de repli sert au rendu Compose et ne correspond à aucune image publiée. Renseignez `MINIO_ROOT_PASSWORD` avant d’activer le profil. Créez un bucket privé et un identifiant S3 limité à ce bucket pour l’API. Configurez `STORAGE_BACKEND=s3`, `STORAGE_S3_ENDPOINT_URL=http://minio:9000`, `STORAGE_S3_USE_SSL=false` et les paramètres du bucket dans `STORAGE_S3_*` pour le réseau interne de développement. La sélection d’un digest distribuable et l’essai du profil restent à valider.
+- **n8n.** Le profil utilise SQLite dans `n8n_data`. n8n charge ses paramètres propres depuis `.env.n8n` si ce fichier privé existe. Conservez la clé de chiffrement d’origine lors d’un transfert d’identifiants. Le secret du webhook LifePilot reste distinct du JWT et de la clé n8n. [Workflows et variables](workflows-n8n.md#variables-et-principes-communs)
+
+### Reprendre un n8n auparavant stocké dans PostgreSQL
+
+Sur une copie isolée disposant du dump et du volume `n8n_data` d’origine, arrêtez n8n pendant le transfert. Conservez la même version d’image et la même clé de chiffrement. Depuis le checkout avec l’ancienne configuration et PostgreSQL en marche, exportez les entités vers le volume de la copie.
+
+```sh
+docker compose -p lifepilot-n8n-adoption --profile n8n run --rm --no-deps -T \
+  --entrypoint /bin/sh n8n -ec '
+    set -C
+    umask 077
+    node -e "process.stdout.write(require(\"node:crypto\").randomBytes(32).toString(\"hex\"))" \
+      > /home/node/.n8n/adoption.key
+    exec n8n export:entities --outputDir=/home/node/.n8n/adoption-export \
+      --keyFile=/home/node/.n8n/adoption.key --includeExecutionHistoryDataTables=true
+  '
+```
+
+Depuis le checkout mis à jour, avec le même projet isolé et le volume de la copie, importez l’archive dans un fichier SQLite neuf. Si SQLite existe déjà, repartez d’une copie propre du volume d’origine. La commande refuse un fichier SQLite existant.
+
+```sh
+docker compose -p lifepilot-n8n-adoption --profile n8n run --rm --no-deps -T \
+  --entrypoint /bin/sh n8n -ec '
+    test ! -e /home/node/.n8n/database.sqlite
+    exec n8n import:entities --inputDir=/home/node/.n8n/adoption-export \
+      --keyFile=/home/node/.n8n/adoption.key --truncateTables
+  '
+docker compose -p lifepilot-n8n-adoption --profile n8n run --rm --no-deps -T n8n \
+  unpublish:workflow --all
+```
+
+Vérifiez les workflows importés et leurs identifiants avant activation. L’archive d’adoption contient des données privées chiffrées. Conservez sa clé sous accès restreint et séparément de l’archive après le transfert. Pour revenir en arrière, redémarrez l’ancienne configuration avec sa base PostgreSQL et son volume d’origine.
 
 ## Migrations et retour arrière
 
@@ -100,4 +159,4 @@ uv run --project apps/api --no-sync ruff check \
   --config apps/api/pyproject.toml --select E4,E7,E9,F,B,UP apps/api tests
 ```
 
-La CI utilise exclusivement les fixtures synthétiques du dépôt. Les profils optionnels, la revue du réseau et la restauration complète font partie des travaux restants de la phase 1.
+La CI utilise exclusivement les fixtures synthétiques du dépôt. Le job Réseau Compose construit les images du dépôt, vérifie les réseaux des services et traite le transfert d’un workflow fictif de PostgreSQL vers SQLite. La vérification de l’accès VPN sur l’hôte cible et la restauration complète relèvent de G1.

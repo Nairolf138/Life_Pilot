@@ -4,9 +4,11 @@ Ce document décrit les workflows n8n Life Pilot. n8n orchestre les déclencheme
 
 ## Variables et principes communs
 
+Le profil Compose n8n est interne et utilise SQLite. Il garde l’accès des nœuds aux variables d’environnement bloqué. Les expressions `$env` des modèles historiques identifient les paramètres à renseigner dans n8n. Avant d’activer un modèle, configurez l’URL interne `http://api:8000`, un identifiant HTTP Header Auth pour le secret partagé et les paramètres propres au workflow. Les appels à des services externes restent soumis à G1. [Réseau et import des workflows historiques](developpement-local.md#réseau-et-accès-privé)
+
 | Élément | Règle commune |
 | --- | --- |
-| Secret interne | Tous les endpoints `/internal/n8n/*` sont appelés avec `X-N8N-Secret: {{$env.LIFEPILOT_N8N_SECRET}}`. La même valeur doit être configurée côté API dans `N8N_INTERNAL_SECRET`. |
+| Secret interne | Tous les endpoints `/internal/n8n/*` utilisent `X-N8N-Secret`. Configurez la valeur dans l’identifiant HTTP Header Auth de n8n et dans `N8N_WEBHOOK_SECRET` du fichier `.env` de l’API. |
 | URL backend | `LIFEPILOT_API_URL` contient l'URL de base de l'API, sans slash final. |
 | Utilisateur cible | Les workflows mono-utilisateur utilisent `LIFEPILOT_USER_ID`. Les workflows multi-utilisateurs doivent itérer sur une liste backend ou une variable dédiée et ne jamais deviner l'utilisateur depuis des données externes. |
 | Idempotence | Chaque écriture doit porter une clé stable (`idempotency_key`, `external_id`, `deduplication_key`, période fiscale, identifiant Gmail ou identifiant de récurrence). |
