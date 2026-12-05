@@ -59,3 +59,6 @@ L’audit de `main` au commit `b19eab1` a identifié six avis distincts dans les
 Après correction, `pnpm audit` ne signale aucun avis et les métadonnées PyPI par version ne signalent aucun avis actif pour les 49 versions verrouillées de l’API. L’API OSV utilisée par `uv audit` est inaccessible depuis le Cloud. L’accès aux détails Dependabot est refusé avec les droits du connecteur.
 
 La suite locale compte 48 tests réussis, dont le parcours CSV jusqu’au tableau de bord sur PostgreSQL 16 et les contrôles des jetons d’accès et de rafraîchissement. Deux jetons fictifs émis avec l’ancienne bibliothèque ont été acceptés avec PyJWT. Le lint, le contrôle TypeScript et le build Web utilisent Node 22.23.5. [Commandes de vérification](developpement-local.md#intégration-continue)
+
+
+GitHub Actions a validé les jobs Web et API/PostgreSQL sur la PR #63, y compris les audits des deux écosystèmes. [Exécution de référence](https://github.com/Nairolf138/Life_Pilot/actions/runs/47465869305)
