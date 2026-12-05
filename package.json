@@ -6,5 +6,10 @@
     "dev:web": "pnpm --filter web dev",
     "build:web": "pnpm --filter web build",
     "lint:web": "pnpm --filter web lint"
+  },
+  "pnpm": {
+    "overrides": {
+      "next>postcss": "8.5.34"
+    }
   }
 }
