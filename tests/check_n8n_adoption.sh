@@ -30,13 +30,19 @@ docker compose exec -T postgres sh -ec 'createdb -U "$POSTGRES_USER" n8n_legacy_
 legacy=(docker compose -f docker-compose.yml -f "$tmp/legacy.yml" run --rm --no-deps -T)
 "${legacy[@]}" -v "$tmp/workflow.json:/tmp/workflow.json:ro" n8n \
   import:workflow --input=/tmp/workflow.json
-"${legacy[@]}" n8n export:entities --outputDir=/home/node/.n8n/adoption-test \
-  --includeExecutionHistoryDataTables=true
+"${legacy[@]}" --entrypoint /bin/sh n8n -ec '
+  umask 077
+  node -e "process.stdout.write(require(\"node:crypto\").randomBytes(32).toString(\"hex\"))" \
+    > /home/node/.n8n/adoption-test.key
+  exec n8n export:entities --outputDir=/home/node/.n8n/adoption-test \
+    --keyFile=/home/node/.n8n/adoption-test.key --includeExecutionHistoryDataTables=true
+'
 
 sqlite=(docker compose run --rm --no-deps -T n8n)
 docker compose run --rm --no-deps -T --entrypoint /bin/sh n8n -ec '
   test ! -e /home/node/.n8n/database.sqlite
-  exec n8n import:entities --inputDir=/home/node/.n8n/adoption-test --truncateTables
+  exec n8n import:entities --inputDir=/home/node/.n8n/adoption-test \
+    --keyFile=/home/node/.n8n/adoption-test.key --truncateTables
 '
 "${sqlite[@]}" export:workflow --all --output=/home/node/.n8n/adoption-test/workflows.json
 docker compose run --rm --no-deps -T --entrypoint node n8n -e '

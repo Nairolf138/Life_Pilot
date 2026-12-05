@@ -59,9 +59,15 @@ Utilisez `http://localhost:3000` sur le poste client. La connexion SSH chiffre l
 Sur une copie isolée disposant du dump et du volume `n8n_data` d’origine, arrêtez n8n pendant le transfert. Conservez la même version d’image et la même clé de chiffrement. Depuis le checkout avec l’ancienne configuration et PostgreSQL en marche, exportez les entités vers le volume de la copie.
 
 ```sh
-docker compose -p lifepilot-n8n-adoption --profile n8n run --rm --no-deps -T n8n \
-  export:entities --outputDir=/home/node/.n8n/adoption-export \
-  --includeExecutionHistoryDataTables=true
+docker compose -p lifepilot-n8n-adoption --profile n8n run --rm --no-deps -T \
+  --entrypoint /bin/sh n8n -ec '
+    set -C
+    umask 077
+    node -e "process.stdout.write(require(\"node:crypto\").randomBytes(32).toString(\"hex\"))" \
+      > /home/node/.n8n/adoption.key
+    exec n8n export:entities --outputDir=/home/node/.n8n/adoption-export \
+      --keyFile=/home/node/.n8n/adoption.key --includeExecutionHistoryDataTables=true
+  '
 ```
 
 Depuis le checkout mis à jour, avec le même projet isolé et le volume de la copie, importez l’archive dans un fichier SQLite neuf. Si SQLite existe déjà, repartez d’une copie propre du volume d’origine. La commande refuse un fichier SQLite existant.
@@ -70,13 +76,14 @@ Depuis le checkout mis à jour, avec le même projet isolé et le volume de la c
 docker compose -p lifepilot-n8n-adoption --profile n8n run --rm --no-deps -T \
   --entrypoint /bin/sh n8n -ec '
     test ! -e /home/node/.n8n/database.sqlite
-    exec n8n import:entities --inputDir=/home/node/.n8n/adoption-export --truncateTables
+    exec n8n import:entities --inputDir=/home/node/.n8n/adoption-export \
+      --keyFile=/home/node/.n8n/adoption.key --truncateTables
   '
 docker compose -p lifepilot-n8n-adoption --profile n8n run --rm --no-deps -T n8n \
   unpublish:workflow --all
 ```
 
-Vérifiez les workflows importés et leurs identifiants avant activation. Les archivages incluent des données privées. Conservez-les dans le périmètre de sauvegarde chiffré. Pour revenir en arrière, redémarrez l’ancienne configuration avec sa base PostgreSQL et son volume d’origine.
+Vérifiez les workflows importés et leurs identifiants avant activation. L’archive d’adoption contient des données privées chiffrées. Conservez sa clé sous accès restreint et séparément de l’archive après le transfert. Pour revenir en arrière, redémarrez l’ancienne configuration avec sa base PostgreSQL et son volume d’origine.
 
 ## Migrations et retour arrière
 
