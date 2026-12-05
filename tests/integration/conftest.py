@@ -13,30 +13,19 @@ import os
 import sys
 from collections.abc import AsyncIterator
 from pathlib import Path
+from uuid import uuid4
 
+import asyncpg
+import httpx
 import pytest
-
-try:
-    import pytest_asyncio
-except ModuleNotFoundError:  # pragma: no cover - environnement sans dépendances dev
-    async_fixture = pytest.fixture
-else:
-    async_fixture = pytest_asyncio.fixture
-
-from sqlalchemy import text
+import pytest_asyncio
+from sqlalchemy.engine import make_url
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 API_ROOT = REPO_ROOT / "apps" / "api"
 if str(API_ROOT) not in sys.path:
     sys.path.insert(0, str(API_ROOT))
-
-pytestmark = pytest.mark.integration
-
-
-def pytest_configure(config: pytest.Config) -> None:
-    config.addinivalue_line("markers", "integration: tests requiring PostgreSQL")
-    config.addinivalue_line("markers", "asyncio: async integration tests")
 
 
 @pytest.fixture(scope="session")
@@ -50,36 +39,52 @@ def test_database_url() -> str:
     return url
 
 
-@async_fixture(scope="session")
-async def db_engine(test_database_url: str):
-    engine = create_async_engine(test_database_url, pool_pre_ping=True)
-    async with engine.begin() as conn:
-        await conn.execute(text("DROP SCHEMA IF EXISTS public CASCADE"))
-        await conn.execute(text("CREATE SCHEMA public"))
-        await conn.execute(text("GRANT ALL ON SCHEMA public TO public"))
-        for migration in sorted((REPO_ROOT / "database" / "migrations").glob("*.sql")):
-            await conn.execute(text(migration.read_text(encoding="utf-8")))
-        await conn.execute(
-            text(
-                (REPO_ROOT / "database" / "seeds" / "001_system_categories.sql")
-                .read_text(encoding="utf-8")
-            )
-        )
-    yield engine
-    await engine.dispose()
+@pytest_asyncio.fixture
+async def isolated_database(test_database_url):
+    """Chaque test dispose de sa base jetable, même si la cible contient des données."""
+    admin_url = make_url(test_database_url).set(drivername="postgresql")
+    admin = await asyncpg.connect(admin_url.render_as_string(hide_password=False))
+    name = f"lifepilot_test_{uuid4().hex}"
+    try:
+        await admin.execute(f'CREATE DATABASE "{name}"')
+        try:
+            yield admin_url.set(database=name)
+        finally:
+            await admin.execute(f'DROP DATABASE "{name}" WITH (FORCE)')
+    finally:
+        await admin.close()
 
 
-@async_fixture
+@pytest_asyncio.fixture
+async def db_engine(isolated_database):
+    from app.db.migrate import migrate
+
+    conn = await asyncpg.connect(
+        isolated_database.render_as_string(hide_password=False)
+    )
+    try:
+        await migrate(conn, REPO_ROOT / "database")
+    finally:
+        await conn.close()
+    engine = create_async_engine(isolated_database.set(drivername="postgresql+asyncpg"))
+    try:
+        yield engine
+    finally:
+        await engine.dispose()
+
+
+@pytest_asyncio.fixture
 async def db_session(db_engine) -> AsyncIterator[AsyncSession]:
     maker = async_sessionmaker(db_engine, expire_on_commit=False)
     async with maker() as session:
         yield session
 
 
-@async_fixture
+@pytest_asyncio.fixture
 async def client(db_engine, tmp_path, monkeypatch):
-    httpx = pytest.importorskip("httpx")
-    monkeypatch.setenv("DATABASE_URL", str(db_engine.url))
+    monkeypatch.setenv(
+        "DATABASE_URL", db_engine.url.render_as_string(hide_password=False)
+    )
     monkeypatch.setenv("SECRET_KEY", "integration-test-secret")
     monkeypatch.setenv("STORAGE_LOCAL_ROOT", str(tmp_path / "documents"))
     monkeypatch.setenv("STORAGE_BACKEND", "local")
@@ -89,11 +94,15 @@ async def client(db_engine, tmp_path, monkeypatch):
     get_settings.cache_clear()
     import app.db.session as db_session_module
 
-    db_session_module.engine = db_engine
-    db_session_module.AsyncSessionLocal = async_sessionmaker(
-        bind=db_engine,
-        autoflush=False,
-        expire_on_commit=False,
+    monkeypatch.setattr(db_session_module, "engine", db_engine)
+    monkeypatch.setattr(
+        db_session_module,
+        "AsyncSessionLocal",
+        async_sessionmaker(
+            bind=db_engine,
+            autoflush=False,
+            expire_on_commit=False,
+        ),
     )
 
     from app.main import create_app
@@ -103,3 +112,4 @@ async def client(db_engine, tmp_path, monkeypatch):
         transport=httpx.ASGITransport(app=app), base_url="http://testserver"
     ) as async_client:
         yield async_client
+    get_settings.cache_clear()

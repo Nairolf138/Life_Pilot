@@ -101,11 +101,30 @@ async def test_parcours_integration_utilisateur_finance_documents(client, db_ses
     assert import_response.status_code == 201, import_response.text
     assert import_response.json()["imported"] == 8
 
+    with (FIXTURES_DIR / "transactions_credit_mutuel_sample.csv").open("rb") as csv_file:
+        repeated_import = await client.post(
+            "/transactions/import",
+            headers=headers,
+            data={"account_id": account_id},
+            files={"file": ("transactions.csv", csv_file, "text/csv")},
+        )
+    assert repeated_import.status_code == 201
+    assert repeated_import.json()["imported"] == 0
+    assert repeated_import.json()["duplicates"] == 8
+
     transactions = await client.get("/transactions", headers=headers)
     assert transactions.status_code == 200
     fulli_transaction = next(
         item for item in transactions.json() if "FULLI" in item["label_raw"]
     )
+    stored_reference = await db_session.scalar(
+        text(
+            "SELECT raw_data_json -> 'csv_row' ->> 'reference'"
+            " FROM transactions WHERE id = :id AND user_id = :user_id"
+        ),
+        {"id": UUID(fulli_transaction["id"]), "user_id": user.id},
+    )
+    assert stored_reference == "FULLI-FAC-2026-0715"
 
     # 5. Catégorisation automatique avec une règle métier active.
     await db_session.execute(
@@ -173,7 +192,13 @@ async def test_parcours_integration_utilisateur_finance_documents(client, db_ses
         },
     )
     assert extract_response.status_code == 200, extract_response.text
-    assert "Facture FA-2026-0007" in extract_response.json()["extracted_text"]
+    assert extract_response.json()["extraction_status"] == "completed"
+    assert "extracted_text" not in extract_response.json()
+    stored_text = await db_session.scalar(
+        text("SELECT extracted_text FROM documents WHERE id = :id AND user_id = :user_id"),
+        {"id": UUID(document_id), "user_id": user.id},
+    )
+    assert "Facture FA-2026-0007" in stored_text
 
     # 9. Rapprochement document/transaction.
     link_response = await client.post(

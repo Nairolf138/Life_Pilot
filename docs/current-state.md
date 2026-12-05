@@ -16,3 +16,18 @@ Référence : audit statique du commit `fdab5422a7f087a43d9d663e7e3a16d270e0b1dd
 | Tests de connecteurs limités | `tests/unit/test_asset_connectors.py` vérifie les méthodes publiques en lecture seule, pas de synchronisation distante | LP2-07 |
 
 Ne pas inférer un incident de sécurité réel à partir d'une configuration de développement. Ne pas utiliser de données réelles tant que G1 n'est pas passée. Les coûts, droits et couverture de chaque fournisseur restent à confirmer avant implémentation.
+
+## Phase 1, socle local
+
+La tranche LP1-01 / LP1-02 ajoute les images API et Web, les dépendances verrouillées et l’application des migrations avant le démarrage de l’API. PostgreSQL reste interne au projet Compose et les ports Web/API sont liés à la boucle locale. Le profil de démarrage utilise le stockage de documents local. [Procédure et retour arrière](developpement-local.md)
+
+| Vérification | Résultat dans l’environnement de développement |
+| --- | --- |
+| Dépendances et build Web | Installation verrouillée, build Next.js et contrôle TypeScript réussis |
+| Compose | PostgreSQL, API et Web passent ensemble à l’état `healthy`. Le serveur Web atteint l’API sur le réseau interne |
+| API et PostgreSQL | `/health` répond avec le statut attendu. Huit scripts sont inscrits au journal après initialisation et redémarrage |
+| Web | `GET /login` répond HTTP 200 |
+| Tests Python | 38 réussis, dont trois tests sur PostgreSQL 16. Le parcours synthétique couvre le rejeu de l’import, la provenance CSV, la facture et la synthèse mensuelle |
+| Migrations PostgreSQL | Démarrage vierge, exécutions concurrentes, reprise sur base journalisée, annulation d’un script en échec et refus d’un historique absent ou divergent |
+
+Dans le Cloud, les builds ont utilisé le certificat du proxy via un secret BuildKit temporaire. Le test simultané a utilisé des images recomposées à partir des systèmes de fichiers construits pour tenir dans le quota disque du moteur Docker. La commande complète `up --build --wait` reste à reproduire sur un hôte disposant d’assez d’espace. L’adoption d’une base sans journal, l’exécution des profils optionnels et la validation de G1 restent ouvertes.

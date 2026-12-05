@@ -1,0 +1,15 @@
+**
+!apps/
+!apps/api/
+!apps/api/pyproject.toml
+!apps/api/uv.lock
+!apps/api/start.sh
+!apps/api/app/
+!apps/api/app/**
+**/__pycache__/
+**/.env*
+!database/
+!database/migrations/
+!database/migrations/*.sql
+!database/seeds/
+!database/seeds/001_system_categories.sql

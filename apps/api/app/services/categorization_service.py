@@ -263,10 +263,7 @@ class CategorizationService:
                 FROM categories
                 WHERE user_id = :user_id
                   AND name = :name
-                  AND (
-                    (:parent_id IS NULL AND parent_id IS NULL)
-                    OR parent_id = :parent_id
-                  )
+                  AND parent_id IS NOT DISTINCT FROM :parent_id
                 LIMIT 1
                 """
             ),
