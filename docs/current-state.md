@@ -70,4 +70,6 @@ LP1-04 isole PostgreSQL et MinIO sur le réseau de données, Redis dans le rése
 
 GitHub Actions a construit les images originales depuis le checkout et démarré le socle avec Redis. Le profil n8n a atteint l’état `healthy` après transfert d’un workflow fictif de PostgreSQL vers SQLite. Les données métier de LifePilot restent dans PostgreSQL. [Preuves CI sur la PR #64](https://github.com/Nairolf138/Life_Pilot/pull/64/checks)
 
-Le manifeste de l’image MinIO d’origine renvoie HTTP 401 dans le Cloud et sur le runner GitHub. Compose rend le profil privé et exige une image adressée par digest pour le démarrage effectif. La disponibilité d’une image compatible, son démarrage et le chemin VPN/SSH sur l’hôte cible restent à vérifier.
+Le manifeste de l’image MinIO d’origine renvoie HTTP 401 dans le Cloud et sur le runner GitHub. Le profil privé accepte désormais l’image Silo optionnelle avec un digest vérifié dans Docker Hub et publié par son mainteneur. [Version Silo](https://github.com/pgsty/silo/releases/tag/RELEASE.2026-11-12T00-00-00Z)
+
+La CI de la PR #65 démarre le profil sur un volume vierge. Le service documentaire écrit et relit un fichier fictif, vérifie son empreinte et refuse l’accès depuis un autre compte et la lecture S3 anonyme. La sauvegarde inclut le document exporté par `mcli`. L’adoption de volumes historiques et le chemin VPN/SSH sur l’hôte cible restent à vérifier. [Preuves CI sur la PR #65](https://github.com/Nairolf138/Life_Pilot/pull/65/checks)

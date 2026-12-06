@@ -67,4 +67,4 @@ except ClientError as error:
 else:
     raise AssertionError("Le bucket a autorisé une lecture anonyme")
 
-print("Stockage S3 vérifié : écriture, lecture, empreinte et accès privés")
+print("Écriture, lecture, empreinte et droits du stockage S3 vérifiés")

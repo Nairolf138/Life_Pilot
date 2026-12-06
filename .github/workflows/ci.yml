@@ -97,7 +97,9 @@ jobs:
           docker compose --profile minio exec -T api python - < tests/check_s3_storage.py
           backup_dir="$RUNNER_TEMP/lifepilot-s3"
           scripts/backup.sh --skip-n8n --output-dir "$backup_dir"
-          tar -tzf "$backup_dir/"*.tar.gz | grep -E '/documents/.+-fixture\.txt$'
+          archive=("$backup_dir/"*.tar.gz)
+          entry=$(tar -tzf "${archive[0]}" | grep -E '/documents/.+-fixture\.txt$')
+          tar -xOzf "${archive[0]}" "$entry" | cmp - <(printf '%s\n' 'Document synthetique de test S3 LifePilot')
       - name: Transfert de n8n sur données synthétiques
         run: |
           migration_log="$RUNNER_TEMP/n8n-adoption.log"
