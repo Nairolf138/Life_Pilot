@@ -7,7 +7,7 @@ Usage: scripts/restore.sh BACKUP_ARCHIVE [--decrypt] [--env-file FILE] [--yes]
 
 Restores a Life Pilot backup created by scripts/backup.sh:
   - PostgreSQL custom dump into the docker compose postgres service
-  - documents into MinIO when mc is available, otherwise into the minio_data volume
+  - documents into MinIO when the configured S3 client is available, otherwise into the minio_data volume
   - minimal post-restore checks for PostgreSQL and document backup contents
 
 Options:
@@ -84,11 +84,14 @@ echo "[restore] Restoring PostgreSQL database '$POSTGRES_DB'..."
 
 echo "[restore] Restoring documents..."
 if [[ -d "$BACKUP_ROOT/documents" ]]; then
-  if "${COMPOSE[@]}" exec -T minio sh -lc 'command -v mc >/dev/null 2>&1'; then
+  if "${COMPOSE[@]}" exec -T minio sh -lc 'command -v "${MINIO_CLIENT:-mc}" >/dev/null 2>&1'; then
     "${COMPOSE[@]}" exec -T minio rm -rf /tmp/lifepilot-documents-restore
     "${COMPOSE[@]}" cp "$BACKUP_ROOT/documents/." minio:/tmp/lifepilot-documents-restore/
     "${COMPOSE[@]}" exec -T minio sh -lc \
-      'mc alias set local http://127.0.0.1:9000 "$MINIO_ROOT_USER" "$MINIO_ROOT_PASSWORD" >/dev/null && mc mb --ignore-existing "local/'"$MINIO_BUCKET"'" && mc mirror --overwrite /tmp/lifepilot-documents-restore "local/'"$MINIO_BUCKET"'"'
+      'client=${MINIO_CLIENT:-mc}
+       "$client" alias set local http://127.0.0.1:9000 "$MINIO_ROOT_USER" "$MINIO_ROOT_PASSWORD" >/dev/null &&
+       "$client" mb --ignore-existing "local/$1" &&
+       "$client" mirror --overwrite /tmp/lifepilot-documents-restore "local/$1"' sh "$MINIO_BUCKET"
     "${COMPOSE[@]}" exec -T minio rm -rf /tmp/lifepilot-documents-restore
   else
     "${COMPOSE[@]}" exec -T minio sh -lc 'find /data -mindepth 1 -maxdepth 1 -exec rm -rf {} +'

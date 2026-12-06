@@ -66,6 +66,9 @@ jobs:
     timeout-minutes: 15
     env:
       COMPOSE_PROJECT_NAME: lifepilot-network-ci
+      MINIO_IMAGE_REPOSITORY: docker.io/pgsty/silo
+      MINIO_IMAGE_DIGEST: c20d112390b9a9ce8c11b8af95ad35bcaa62f4759663c09c936cd8d2b511f329
+      MINIO_CLIENT: mcli
     steps:
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
         with:
@@ -77,8 +80,26 @@ jobs:
           sed -i "s/^POSTGRES_PASSWORD=$/POSTGRES_PASSWORD=$(openssl rand -hex 24)/" .env
           sed -i "s/^JWT_SECRET=$/JWT_SECRET=$(openssl rand -hex 32)/" .env
           sed -i "s/^REDIS_PASSWORD=$/REDIS_PASSWORD=$(openssl rand -hex 24)/" .env
+          s3_password=$(openssl rand -hex 24)
+          sed -i "s/^MINIO_ROOT_PASSWORD=$/MINIO_ROOT_PASSWORD=$s3_password/" .env
+          cat >> .env <<EOF
+          STORAGE_BACKEND=s3
+          STORAGE_S3_ENDPOINT_URL=http://minio:9000
+          STORAGE_S3_BUCKET=documents
+          STORAGE_S3_ACCESS_KEY=lifepilot
+          STORAGE_S3_SECRET_KEY=$s3_password
+          STORAGE_S3_USE_SSL=false
+          EOF
           python3 tests/check_compose_network.py
-      - run: docker compose --profile redis up --build --wait --wait-timeout 180
+      - run: docker compose --profile redis --profile minio up --build --wait --wait-timeout 180
+      - name: Vérifier le stockage S3 privé et son export
+        run: |
+          docker compose --profile minio exec -T api python - < tests/check_s3_storage.py
+          backup_dir="$RUNNER_TEMP/lifepilot-s3"
+          scripts/backup.sh --skip-n8n --output-dir "$backup_dir"
+          archive=("$backup_dir/"*.tar.gz)
+          entry=$(tar -tzf "${archive[0]}" | grep -E '/documents/.+-fixture\.txt$')
+          tar -xOzf "${archive[0]}" "$entry" | cmp - <(printf '%s\n' 'Document synthetique de test S3 LifePilot')
       - name: Transfert de n8n sur données synthétiques
         run: |
           migration_log="$RUNNER_TEMP/n8n-adoption.log"
@@ -88,7 +109,7 @@ jobs:
             exit 1
           fi
           tail -n 5 "$migration_log"
-      - run: docker compose --profile redis --profile n8n up --wait --wait-timeout 180
+      - run: docker compose --profile redis --profile n8n --profile minio up --wait --wait-timeout 180
       - run: python3 tests/check_compose_network.py --running
       - if: always()
-        run: docker compose --profile redis --profile n8n down -v
+        run: docker compose --profile redis --profile n8n --profile minio down -v

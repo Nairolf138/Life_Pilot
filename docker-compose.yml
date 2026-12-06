@@ -41,6 +41,7 @@ services:
     restart: unless-stopped
     environment:
       MINIO_ROOT_USER: ${MINIO_ROOT_USER}
+      MINIO_CLIENT: ${MINIO_CLIENT:-mc}
       MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-}
       MINIO_SITE_REGION: ${MINIO_SITE_REGION:-${MINIO_REGION:-}}
     entrypoint: ["/bin/sh", "-ec"]
@@ -51,7 +52,7 @@ services:
     volumes:
       - minio_data:/data
     healthcheck:
-      test: ["CMD", "mc", "ready", "local"]
+      test: [CMD-SHELL, '"$$MINIO_CLIENT" ready local']
       interval: 10s
       timeout: 5s
       retries: 5

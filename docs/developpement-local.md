@@ -51,8 +51,24 @@ Utilisez `http://localhost:3000` sur le poste client. La connexion SSH chiffre l
 ### Profils facultatifs
 
 - **Redis.** Choisissez un mot de passe de développement dans `REDIS_PASSWORD`, puis démarrez le profil `redis`. Son contrôle de santé vérifie `PONG` avec authentification.
-- **MinIO.** Fournissez `MINIO_IMAGE_REPOSITORY` et les 64 caractères de `MINIO_IMAGE_DIGEST` d’une image MinIO compatible, vérifiée et disponible dans un registre de confiance. La valeur de repli sert au rendu Compose et ne correspond à aucune image publiée. Renseignez `MINIO_ROOT_PASSWORD` avant d’activer le profil. Créez un bucket privé et un identifiant S3 limité à ce bucket pour l’API. Configurez `STORAGE_BACKEND=s3`, `STORAGE_S3_ENDPOINT_URL=http://minio:9000`, `STORAGE_S3_USE_SSL=false` et les paramètres du bucket dans `STORAGE_S3_*` pour le réseau interne de développement. La sélection d’un digest distribuable et l’essai du profil restent à valider.
+- **MinIO.** Fournissez `MINIO_IMAGE_REPOSITORY` et les 64 caractères de `MINIO_IMAGE_DIGEST` d’une image MinIO compatible, vérifiée et disponible dans un registre de confiance. La valeur de repli sert au rendu Compose et ne correspond à aucune image publiée. Renseignez `MINIO_ROOT_PASSWORD` avant d’activer le profil. Créez un bucket privé et un identifiant S3 limité à ce bucket pour l’API. Configurez `STORAGE_BACKEND=s3`, `STORAGE_S3_ENDPOINT_URL=http://minio:9000`, `STORAGE_S3_USE_SSL=false` et les paramètres du bucket dans `STORAGE_S3_*` pour le réseau interne de développement. Le profil accepte un client d’administration compatible via `MINIO_CLIENT`, dont la valeur habituelle est `mc`. [Image S3 optionnelle](#essayer-le-profil-s3-avec-silo)
 - **n8n.** Le profil utilise SQLite dans `n8n_data`. n8n charge ses paramètres propres depuis `.env.n8n` si ce fichier privé existe. Conservez la clé de chiffrement d’origine lors d’un transfert d’identifiants. Le secret du webhook LifePilot reste distinct du JWT et de la clé n8n. [Workflows et variables](workflows-n8n.md#variables-et-principes-communs)
+
+### Essayer le profil S3 avec Silo
+
+PGSTY Silo est un fork communautaire de MinIO. Le registre de l’image MinIO d’origine exige une autorisation. La CI utilise une image Silo publiée et épinglée. Le stockage de documents local reste le choix par défaut. [Publication Silo et digest](https://github.com/pgsty/silo/releases/tag/RELEASE.2026-11-12T00-00-00Z)
+
+Pour un projet de développement neuf, ajoutez ces paramètres à votre `.env` privé. Renseignez également un mot de passe de développement dans `MINIO_ROOT_PASSWORD`.
+
+```dotenv
+MINIO_IMAGE_REPOSITORY=docker.io/pgsty/silo
+MINIO_IMAGE_DIGEST=c20d112390b9a9ce8c11b8af95ad35bcaa62f4759663c09c936cd8d2b511f329
+MINIO_CLIENT=mcli
+```
+
+Démarrez le profil avec `docker compose -p lifepilot-s3-dev --profile minio up --build --wait`. Configurez le bucket privé et l’identifiant S3 de l’API dans ce projet. Utilisez le même nom pour `MINIO_BUCKET` dans les scripts de sauvegarde et `STORAGE_S3_BUCKET` dans l’API. Les scripts utilisent le client configuré dans le conteneur.
+
+Pour des volumes existants, gardez la configuration et le volume d’origine. Testez le transfert des objets sur une copie isolée et vérifiez les clés et empreintes des fichiers avant un changement de fournisseur. Un retour arrière consiste à redémarrer l’ancienne configuration avec son volume d’origine. La compatibilité de migration des volumes historiques reste à vérifier dans ce dépôt. [Guide éditeur de migration](https://silo.pgsty.com/compatibility/migration/)
 
 ### Reprendre un n8n auparavant stocké dans PostgreSQL
 
