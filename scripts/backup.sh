@@ -7,7 +7,7 @@ Usage: scripts/backup.sh [--encrypt] [--output-dir DIR] [--env-file FILE] [--ski
 
 Creates a timestamped compressed backup archive containing:
   - PostgreSQL dump from the docker compose postgres service
-  - MinIO documents export when mc is available, otherwise the minio_data volume
+  - MinIO documents export when the configured S3 client is available, otherwise the minio_data volume
   - n8n workflow/credential export when possible
 
 Options:
@@ -78,9 +78,11 @@ echo "[backup] Dumping PostgreSQL database '$POSTGRES_DB'..."
   > "$WORK_DIR/$BACKUP_NAME/postgres.dump"
 
 echo "[backup] Backing up documents..."
-if "${COMPOSE[@]}" exec -T minio sh -lc 'command -v mc >/dev/null 2>&1'; then
+if "${COMPOSE[@]}" exec -T minio sh -lc 'command -v "${MINIO_CLIENT:-mc}" >/dev/null 2>&1'; then
   "${COMPOSE[@]}" exec -T minio sh -lc \
-    'mc alias set local http://127.0.0.1:9000 "$MINIO_ROOT_USER" "$MINIO_ROOT_PASSWORD" >/dev/null && mc mirror --overwrite "local/'"$MINIO_BUCKET"'" /tmp/lifepilot-documents-backup'
+    'client=${MINIO_CLIENT:-mc}
+     "$client" alias set local http://127.0.0.1:9000 "$MINIO_ROOT_USER" "$MINIO_ROOT_PASSWORD" >/dev/null &&
+     "$client" mirror --overwrite "local/$1" /tmp/lifepilot-documents-backup' sh "$MINIO_BUCKET"
   "${COMPOSE[@]}" cp minio:/tmp/lifepilot-documents-backup/. "$WORK_DIR/$BACKUP_NAME/documents/"
   "${COMPOSE[@]}" exec -T minio rm -rf /tmp/lifepilot-documents-backup
   echo "documents_source=minio_bucket" >> "$WORK_DIR/$BACKUP_NAME/manifest.txt"
