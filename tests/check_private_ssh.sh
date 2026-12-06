@@ -46,10 +46,10 @@ printf '[127.0.0.1]:%s %s\n' "$ssh_port" "$(cat "$tmp/host.pub")" > "$tmp/known_
 cat > "$tmp/sshd_config" <<CONFIG
 Port $ssh_port
 ListenAddress 127.0.0.1
-HostKey $tmp/host
+HostKey "$tmp/host"
 PidFile none
 UsePAM no
-AuthorizedKeysFile $tmp/client.pub
+AuthorizedKeysFile "$tmp/client.pub"
 AllowUsers $account
 CONFIG
 sed -e "s/^Match User lifepilot-tunnel$/Match User $account/" \
@@ -76,7 +76,9 @@ if ! "${client[@]}" -fNT -M -S "$tmp/control" \
   exit 1
 fi
 
-curl --noproxy '*' -fsS --max-time 10 -o /dev/null "http://127.0.0.1:$forwarded_web/login"
+web_status=$(curl --noproxy '*' -fsS --max-time 10 -o /dev/null -w '%{http_code}' \
+  "http://127.0.0.1:$forwarded_web/login")
+test "$web_status" = 200
 curl --noproxy '*' -fsS --max-time 10 "http://127.0.0.1:$forwarded_api/health" |
   python3 -c 'import json, sys; assert json.load(sys.stdin)["status"] == "ok"'
 
