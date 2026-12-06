@@ -111,5 +111,10 @@ jobs:
           tail -n 5 "$migration_log"
       - run: docker compose --profile redis --profile n8n --profile minio up --wait --wait-timeout 180
       - run: python3 tests/check_compose_network.py --running
+      - name: Tester le tunnel OpenSSH privé
+        run: |
+          web_address=$(docker compose port web 3000)
+          api_address=$(docker compose port api 8000)
+          bash tests/check_private_ssh.sh "${web_address##*:}" "${api_address##*:}"
       - if: always()
         run: docker compose --profile redis --profile n8n --profile minio down -v
