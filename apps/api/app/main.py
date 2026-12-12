@@ -14,6 +14,7 @@ def create_app() -> FastAPI:
     """Construit l'application FastAPI et enregistre ses routeurs."""
 
     settings = get_settings()
+    settings.require_jwt_key()
     configure_logging(settings.log_level, settings.environment)
     app = FastAPI(title=settings.app_name)
     app.add_middleware(CorrelationIdMiddleware)
