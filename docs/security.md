@@ -41,6 +41,12 @@ réduction des données exposées.
   partagé trop largement ou devenu obsolète.
 - Les environnements de développement, test, staging et production doivent avoir
   des secrets distincts.
+- La signature HS256 des JWT exige une clé dédiée d’au moins 32 octets au
+  démarrage de l’API. Utilisez `openssl rand -hex 32` pour `JWT_SECRET` sous
+  Compose ou `SECRET_KEY` pour un lancement direct. Lors d’une rotation,
+  recréez l’API avec la nouvelle valeur. Les utilisateurs doivent ensuite
+  se reconnecter pour obtenir de nouveaux jetons d’accès et de rafraîchissement.
+  [Taille de clé HS256 dans RFC 7518](https://www.rfc-editor.org/rfc/rfc7518#section-3.2)
 
 ## Chiffrement des secrets et données sensibles
 

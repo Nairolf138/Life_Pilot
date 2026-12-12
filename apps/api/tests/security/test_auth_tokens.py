@@ -3,6 +3,7 @@ from datetime import UTC, datetime, timedelta
 import jwt
 import pytest
 from fastapi import HTTPException
+from pydantic import SecretStr
 
 from app.core.config import get_settings
 from app.core.security import ALGORITHM, create_access_token
@@ -13,13 +14,38 @@ TEST_KEY = "fixture-test-key-for-jwt-signatures-only"
 
 @pytest.fixture(autouse=True)
 def configure_token_key(monkeypatch):
-    monkeypatch.setattr(get_settings(), "secret_key", TEST_KEY)
+    monkeypatch.setattr(get_settings(), "secret_key", SecretStr(TEST_KEY))
 
 
 @pytest.mark.parametrize("token_type", list(TokenType))
 def test_token_round_trip(token_type):
     token = create_access_token("synthetic-user", additional_claims={"typ": token_type})
     assert decode_token_subject(token, token_type) == "synthetic-user"
+
+
+@pytest.mark.parametrize("token_type", list(TokenType))
+def test_key_rotation_invalidates_existing_tokens(monkeypatch, token_type):
+    old_token = jwt.encode(
+        {
+            "sub": "synthetic-user",
+            "typ": token_type,
+            "exp": datetime.now(UTC) + timedelta(minutes=5),
+        },
+        TEST_KEY,
+        algorithm=ALGORITHM,
+    )
+    assert decode_token_subject(old_token, token_type) == "synthetic-user"
+    new_key = SecretStr("fixture-rotated-key-for-jwt-signatures-only")
+    monkeypatch.setattr(get_settings(), "secret_key", new_key)
+
+    with pytest.raises(HTTPException) as error:
+        decode_token_subject(old_token, token_type)
+    assert error.value.status_code == 401
+
+    new_token = create_access_token(
+        "synthetic-user", additional_claims={"typ": token_type}
+    )
+    assert decode_token_subject(new_token, token_type) == "synthetic-user"
 
 
 @pytest.mark.parametrize(

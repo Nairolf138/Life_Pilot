@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from functools import lru_cache
 
-from pydantic import Field
+from pydantic import Field, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -25,7 +25,7 @@ class Settings(BaseSettings):
         default="postgresql+asyncpg://lifepilot:lifepilot@localhost:5432/lifepilot",
         validation_alias="DATABASE_URL",
     )
-    secret_key: str = Field(default="change-me", validation_alias="SECRET_KEY")
+    secret_key: SecretStr | None = Field(default=None, validation_alias="SECRET_KEY")
     access_token_expire_minutes: int = 60
     refresh_token_expire_minutes: int = 60 * 24 * 14
     cors_origins: list[str] = Field(default_factory=list)
@@ -110,6 +110,17 @@ class Settings(BaseSettings):
     qdrant_url: str | None = Field(default=None, validation_alias="QDRANT_URL")
     llm_provider: str = Field(default="none", validation_alias="LLM_PROVIDER")
     llm_api_key: str | None = Field(default=None, validation_alias="LLM_API_KEY")
+
+    def require_jwt_key(self) -> bytes:
+        """Retourne la clé HS256 configurée, en vérifiant sa longueur minimale."""
+
+        value = self.secret_key.get_secret_value() if self.secret_key is not None else ""
+        key = value.encode("utf-8")
+        if len(key) < 32 or not value.strip():
+            raise RuntimeError(
+                "SECRET_KEY doit fournir au moins 32 octets pour signer les JWT."
+            )
+        return key
 
 
 @lru_cache

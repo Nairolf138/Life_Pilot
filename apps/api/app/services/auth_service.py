@@ -160,11 +160,11 @@ def create_token_pair(user: AuthenticatedUser) -> TokenPair:
 def decode_token_subject(token: str, expected_type: TokenType) -> str:
     """Décode un JWT et vérifie son type applicatif."""
 
-    settings = get_settings()
+    signing_key = get_settings().require_jwt_key()
     try:
         payload = jwt.decode(
             token,
-            settings.secret_key,
+            signing_key,
             algorithms=[ALGORITHM],
             options={"require": ["exp", "sub"]},
         )

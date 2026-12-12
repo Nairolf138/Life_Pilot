@@ -40,4 +40,4 @@ def create_access_token(
     payload: dict[str, Any] = {"sub": subject, "exp": expire}
     if additional_claims:
         payload.update(additional_claims)
-    return jwt.encode(payload, settings.secret_key, algorithm=ALGORITHM)
+    return jwt.encode(payload, settings.require_jwt_key(), algorithm=ALGORITHM)

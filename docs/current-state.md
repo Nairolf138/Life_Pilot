@@ -82,3 +82,7 @@ La configuration OpenSSH de référence restreint le compte de tunnel aux deux d
 LP1-05 traite la confirmation de création de rappel avec un jeton aléatoire valable cinq minutes, lié au compte et à l’action. PostgreSQL consomme le jeton dans la transaction qui écrit le rappel. [Contrat des routes](security.md#porte-g1-et-assistant-finance-first)
 
 Les tests HTTP sur PostgreSQL utilisent deux comptes fictifs. Ils couvrent l’authentification, les refus entre comptes, les modifications du motif et des paramètres, l’expiration, le rejeu, la concurrence et le retour arrière lors d’un échec d’écriture. Les tests de migration couvrent le démarrage vierge et le passage au nouveau schéma après adoption d’une copie historique. Les autres contrôles de LP1-05 et la porte G1 restent ouverts. [Tests des confirmations](../tests/integration/test_assistant_confirmations.py)
+
+## Phase 1, clé de signature JWT
+
+LP1-05 rend obligatoire une clé de signature explicite pour démarrer l’API. Les tests chargent le point d’entrée FastAPI dans des processus isolés avec des configurations fictives. Ils vérifient le refus d’une clé absente, vide, composée d’espaces ou trop courte et le démarrage avec une clé valide. Les tests de rotation vérifient le rejet des anciens jetons d’accès et de rafraîchissement et l’acceptation des nouveaux. [Tests de configuration](../apps/api/tests/security/test_jwt_settings.py) et [tests des jetons](../apps/api/tests/security/test_auth_tokens.py)

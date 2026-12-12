@@ -22,6 +22,8 @@ docker compose -p lifepilot-dev exec -T postgres sh -c \
 
 La commande API doit retourner `{"status":"ok","service":"api"}`, la page de connexion doit répondre HTTP 200 et le journal PostgreSQL doit contenir neuf entrées pour cette version. Le démarrage de l’API attend la réussite des migrations. Les vérifications HTTP couvrent la disponibilité des processus.
 
+Compose transmet `JWT_SECRET` à l’API comme `SECRET_KEY`. Si vous lancez l’API directement, configurez `SECRET_KEY` avec une clé d’au moins 32 octets. L’API vérifie cette configuration au démarrage. Pour remplacer la clé dans `.env` sur un projet en cours d’exécution, recréez le service avec `docker compose -p lifepilot-dev up --no-deps --force-recreate --wait api`. Le changement invalide les jetons d’accès et de rafraîchissement existants. [Gestion des secrets](security.md#gestion-des-secrets)
+
 Gardez le mot de passe PostgreSQL au format hexadécimal pour son interpolation dans l’URL. Si un port est pris, changez `WEB_PORT` ou `API_PORT` et l’URL `NEXT_PUBLIC_*` correspondante, puis reconstruisez le Web. Les variables publiques sont intégrées au build et l’origine Web configure CORS. L’URL interne `http://api:8000` sert aux requêtes depuis le serveur Next.js.
 
 `docker compose -p lifepilot-dev down` arrête le projet et conserve ses volumes. Les scripts actuels de sauvegarde visent MinIO et n8n. La sauvegarde et la restauration du volume de documents local relèvent de LP1-06.
