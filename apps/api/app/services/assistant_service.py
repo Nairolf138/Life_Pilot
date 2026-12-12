@@ -6,16 +6,17 @@ import json
 from dataclasses import dataclass
 from datetime import date, datetime
 from hashlib import sha256
+from secrets import token_hex
 from typing import Annotated, Any, Literal
 from uuid import UUID
 
 from fastapi import Depends, HTTPException, status
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, ValidationError
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.config import get_settings
 from app.db.session import get_db_session
+from app.schemas.reminder import ReminderCreate
 
 AssistantDomain = Literal[
     "transactions",
@@ -100,10 +101,9 @@ class AssistantActionPreviewResponse(BaseModel):
     action_type: SensitiveActionType
     summary: str
     impacts: list[str]
+    expires_at: datetime
     required_confirmation: bool = True
-    expires_hint: str = (
-        "Le jeton est déterministe pour cette action et cet utilisateur."
-    )
+    expires_hint: str = "Le jeton expire à la date indiquée et s'utilise une seule fois."
 
 
 class AssistantActionConfirmRequest(BaseModel):
@@ -167,14 +167,40 @@ class AssistantService:
         user_id: UUID,
         payload: AssistantActionPreviewRequest,
     ) -> AssistantActionPreviewResponse:
-        """Prévisualise une action sensible sans la modifier en base."""
+        """Émet un jeton de confirmation sans créer de rappel."""
 
-        summary, impacts = _describe_action(payload.action)
+        reminder = _reminder_parameters(payload.action)
+        preview_token = token_hex(32)
+        await self._session.execute(
+            text(
+                "DELETE FROM assistant_action_previews"
+                " WHERE expires_at <= statement_timestamp()"
+            )
+        )
+        expires_at = await self._session.scalar(
+            text(
+                """
+                INSERT INTO assistant_action_previews (token_hash, user_id, action_hash)
+                VALUES (:token_hash, :user_id, :action_hash)
+                RETURNING expires_at
+                """
+            ),
+            {
+                "token_hash": sha256(preview_token.encode()).digest(),
+                "user_id": user_id,
+                "action_hash": _action_digest(payload.action),
+            },
+        )
+        await self._session.commit()
         return AssistantActionPreviewResponse(
-            preview_token=_preview_token(user_id, payload.action),
+            preview_token=preview_token,
             action_type=payload.action.action_type,
-            summary=summary,
-            impacts=impacts,
+            summary=f"Créer le rappel '{reminder.title}' pour le {reminder.due_date:%d/%m/%Y}.",
+            impacts=[
+                "Ajout d'une ligne dans reminders.",
+                "Aucune notification externe n'est envoyée par cet endpoint.",
+            ],
+            expires_at=expires_at,
         )
 
     async def confirm_action(
@@ -189,18 +215,28 @@ class AssistantService:
                 status_code=status.HTTP_400_BAD_REQUEST,
                 detail="La confirmation explicite est requise.",
             )
-        expected_token = _preview_token(user_id, payload.action)
-        if payload.preview_token != expected_token:
+        reminder = _reminder_parameters(payload.action)
+        consumed = await self._session.scalar(
+            text(
+                """
+                DELETE FROM assistant_action_previews
+                WHERE token_hash = :token_hash AND user_id = :user_id
+                  AND action_hash = :action_hash AND expires_at > statement_timestamp()
+                RETURNING 1
+                """
+            ),
+            {
+                "token_hash": sha256(payload.preview_token.encode()).digest(),
+                "user_id": user_id,
+                "action_hash": _action_digest(payload.action),
+            },
+        )
+        if consumed is None:
             raise HTTPException(
                 status_code=status.HTTP_409_CONFLICT,
-                detail="Le jeton de prévisualisation ne correspond pas à l'action.",
+                detail="Prévisualisation invalide, expirée ou déjà utilisée. Prévisualisez à nouveau.",
             )
-        if payload.action.action_type == "create_reminder":
-            result = await self._create_reminder(user_id, payload.action.parameters)
-        else:  # pragma: no cover - garde défensive pour l'évolution du Literal.
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST, detail="Action non supportée."
-            )
+        result = await self._create_reminder(user_id, reminder)
         await self._session.commit()
         return AssistantActionConfirmResponse(
             status="executed",
@@ -318,15 +354,8 @@ class AssistantService:
         )
 
     async def _create_reminder(
-        self, user_id: UUID, parameters: dict[str, Any]
+        self, user_id: UUID, reminder: ReminderCreate
     ) -> dict[str, Any]:
-        title = str(parameters.get("title") or "Action assistant")
-        due_date = parameters.get("due_date")
-        if not due_date:
-            raise HTTPException(
-                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-                detail="due_date est requis pour créer un rappel.",
-            )
         result = await self._session.execute(
             text(
                 """
@@ -343,11 +372,11 @@ class AssistantService:
             ),
             {
                 "user_id": user_id,
-                "title": title,
-                "description": parameters.get("description"),
-                "due_date": due_date,
-                "reminder_date": parameters.get("reminder_date"),
-                "severity": parameters.get("severity", "info"),
+                "title": reminder.title,
+                "description": reminder.description,
+                "due_date": reminder.due_date,
+                "reminder_date": reminder.reminder_date,
+                "severity": reminder.severity,
             },
         )
         return _jsonable(dict(result.mappings().one()))
@@ -446,26 +475,34 @@ def _required_actions(snapshot: DomainSnapshot) -> list[AssistantInsight]:
     return []
 
 
-def _describe_action(action: AssistantActionPayload) -> tuple[str, list[str]]:
-    if action.action_type == "create_reminder":
-        return (
-            f"Créer le rappel '{action.parameters.get('title', 'Action assistant')}'.",
-            [
-                "Ajout d'une ligne dans reminders.",
-                "Aucune notification externe n'est envoyée par cet endpoint.",
-            ],
+def _reminder_parameters(action: AssistantActionPayload) -> ReminderCreate:
+    if action.action_type != "create_reminder":
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST, detail="Action non supportée."
         )
-    raise HTTPException(
-        status_code=status.HTTP_400_BAD_REQUEST, detail="Action non supportée."
-    )
+    parameters = action.parameters
+    try:
+        return ReminderCreate.model_validate(
+            {
+                "title": str(parameters.get("title") or "Action assistant"),
+                "description": parameters.get("description"),
+                "due_date": parameters.get("due_date"),
+                "reminder_date": parameters.get("reminder_date"),
+                "severity": parameters.get("severity", "info"),
+            }
+        )
+    except ValidationError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail="Paramètres du rappel invalides. Une date d'échéance est requise.",
+        ) from exc
 
 
-def _preview_token(user_id: UUID, action: AssistantActionPayload) -> str:
-    settings = get_settings()
+def _action_digest(action: AssistantActionPayload) -> bytes:
     payload = json.dumps(
         action.model_dump(), sort_keys=True, default=str, separators=(",", ":")
     )
-    return sha256(f"{settings.secret_key}:{user_id}:{payload}".encode()).hexdigest()
+    return sha256(payload.encode()).digest()
 
 
 def _domain_from_table(table: str) -> AssistantDomain:

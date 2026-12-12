@@ -68,22 +68,32 @@ def postgres_cli(isolated_database):
     return run
 
 
-async def create_legacy_schema(connection):
+@pytest.fixture
+def historical_sql(tmp_path):
+    scripts = tmp_path / "database"
+    shutil.copytree(SQL, scripts)
+    for path in (scripts / "migrations").glob("*.sql"):
+        if path.name > "006_create_tax_year_file_documents.sql":
+            path.unlink()
+    return scripts
+
+
+async def create_legacy_schema(connection, historical_sql):
     # L'ancienne procédure d'intégration chargeait le catalogue après le dernier SQL.
-    for path in sorted((SQL / "migrations").glob("*.sql")):
+    for path in sorted((historical_sql / "migrations").glob("*.sql")):
         await connection.execute(path.read_text())
-    await connection.execute((SQL / "seeds/001_system_categories.sql").read_text())
+    await connection.execute((historical_sql / "seeds/001_system_categories.sql").read_text())
 
 
 @pytest.mark.asyncio
 async def test_adopt_restored_legacy_database(
-    new_database, isolated_database, postgres_cli
+    new_database, isolated_database, postgres_cli, historical_sql
 ):
     async with new_database() as reference, new_database() as restored:
         async with connect(reference) as connection:
-            await migrate(connection, SQL)
+            await migrate(connection, historical_sql)
         async with connect(isolated_database) as connection:
-            await create_legacy_schema(connection)
+            await create_legacy_schema(connection, historical_sql)
             await connection.execute("""
                 INSERT INTO users (email) VALUES ('migration@example.org');
                 INSERT INTO accounts (
@@ -128,10 +138,14 @@ async def test_adopt_restored_legacy_database(
                 reference.database,
                 input_data=ADOPT,
             )
-            await migrate(connection, SQL)
             assert (
                 await connection.fetchval("SELECT count(*) FROM lifepilot_migrations")
                 == 8
+            )
+            await migrate(connection, SQL)
+            assert (
+                await connection.fetchval("SELECT count(*) FROM lifepilot_migrations")
+                == 9
             )
             assert await connection.fetch(FINANCIAL_ROWS) == original_rows
             assert await connection.fetchrow(ASSURANCES) == old_category
@@ -166,12 +180,13 @@ async def test_refuse_divergent_legacy_database(
     new_database,
     isolated_database,
     postgres_cli,
+    historical_sql,
 ):
     async with new_database() as reference:
         async with connect(reference) as connection:
-            await migrate(connection, SQL)
+            await migrate(connection, historical_sql)
         async with connect(isolated_database) as connection:
-            await create_legacy_schema(connection)
+            await create_legacy_schema(connection, historical_sql)
             await connection.execute(statement)
             await connection.execute(
                 "INSERT INTO users (email) VALUES ('migration@example.org')"
@@ -200,16 +215,18 @@ async def test_refuse_divergent_legacy_database(
 
 
 @pytest.mark.asyncio
-async def test_refuse_changed_reference(isolated_database, new_database, postgres_cli):
+async def test_refuse_changed_reference(
+    isolated_database, new_database, postgres_cli, historical_sql
+):
     async with new_database() as reference:
         async with connect(reference) as connection:
-            await migrate(connection, SQL)
+            await migrate(connection, historical_sql)
             await connection.execute(
                 "UPDATE lifepilot_migrations"
                 " SET sha256 = repeat('0', 64) WHERE sequence = 8"
             )
         async with connect(isolated_database) as connection:
-            await create_legacy_schema(connection)
+            await create_legacy_schema(connection, historical_sql)
             result = postgres_cli(
                 "sh",
                 "-s",

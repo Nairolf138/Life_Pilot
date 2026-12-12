@@ -76,3 +76,9 @@ La CI de la PR #65 démarre le profil sur un volume vierge. Le service documenta
 
 
 La configuration OpenSSH de référence restreint le compte de tunnel aux deux destinations de bouclage. Sur le Cloud, un démon OpenSSH jetable a permis les deux requêtes HTTP de test et refusé une destination TCP supplémentaire, une redirection inverse et un shell. Le job Réseau Compose rejoue ce scénario avec les conteneurs Web et API. L’accès VPN, la politique d’entrée et la configuration effective du serveur SSH restent à vérifier sur l’hôte cible. [Procédure et contrôle OpenSSH](developpement-local.md#accès-distant-depuis-le-vpn)
+
+## Phase 1, confirmations de l’assistant
+
+LP1-05 traite la confirmation de création de rappel avec un jeton aléatoire valable cinq minutes, lié au compte et à l’action. PostgreSQL consomme le jeton dans la transaction qui écrit le rappel. [Contrat des routes](security.md#porte-g1-et-assistant-finance-first)
+
+Les tests HTTP sur PostgreSQL utilisent deux comptes fictifs. Ils couvrent l’authentification, les refus entre comptes, les modifications du motif et des paramètres, l’expiration, le rejeu, la concurrence et le retour arrière lors d’un échec d’écriture. Les tests de migration couvrent le démarrage vierge et le passage au nouveau schéma après adoption d’une copie historique. Les autres contrôles de LP1-05 et la porte G1 restent ouverts. [Tests des confirmations](../tests/integration/test_assistant_confirmations.py)

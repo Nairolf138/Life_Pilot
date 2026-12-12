@@ -7,12 +7,15 @@ import pytest
 from app.db.migrate import migrate
 
 SQL = Path(__file__).resolve().parents[2] / "database"
+PREVIEW_MIGRATION = "007_assistant_action_previews.sql"
 
 
 @pytest.mark.asyncio
 async def test_migrations_replay_and_upgrade(isolated_database, tmp_path):
     scripts = tmp_path / "database"
     shutil.copytree(SQL, scripts)
+    preview_script = scripts / "migrations" / PREVIEW_MIGRATION
+    preview_script.unlink()
     url = isolated_database.render_as_string(hide_password=False)
     first = await asyncpg.connect(url)
     second = await asyncpg.connect(url)
@@ -28,7 +31,18 @@ async def test_migrations_replay_and_upgrade(isolated_database, tmp_path):
         await first.execute(
             "INSERT INTO users (email, password_hash) VALUES ('test@example.org', 'fixture')"
         )
-        new_script = scripts / "migrations/007_test.sql"
+        reminder_id = await first.fetchval(
+            "INSERT INTO reminders (user_id, title, due_date)"
+            " SELECT id, 'Rappel historique', DATE '2027-01-15' FROM users RETURNING id"
+        )
+        shutil.copyfile(SQL / "migrations" / PREVIEW_MIGRATION, preview_script)
+        await migrate(first, scripts)
+        assert await first.fetchval("SELECT count(*) FROM lifepilot_migrations") == 9
+        assert await first.fetchval("SELECT count(*) FROM assistant_action_previews") == 0
+        assert await first.fetchval("SELECT email FROM users") == "test@example.org"
+        assert await first.fetchval("SELECT id FROM reminders") == reminder_id
+
+        new_script = scripts / "migrations/008_test.sql"
         new_script.write_text("CREATE TABLE migration_probe (id int); SELECT 1 / 0;")
         with pytest.raises(asyncpg.DivisionByZeroError):
             await migrate(first, scripts)
