@@ -37,16 +37,30 @@ Compose publie uniquement le Web et l’API sur `127.0.0.1`. Le navigateur appel
 | `automation` | API, n8n dans son profil |
 | `cache` | Redis dans son profil, réservé à un futur consommateur |
 
-Pour un accès distant privé, utilisez l’hôte joignable via le VPN et transférez les deux ports dans un tunnel SSH. Les URL publiques de développement et les ports du poste client doivent correspondre aux ports transférés. Exemple avec les ports par défaut :
+### Accès distant depuis le VPN
+
+Sur l’hôte cible, autorisez le port SSH depuis le VPN et créez un compte de tunnel dédié avec une clé publique. Adaptez les deux destinations de la [configuration OpenSSH de référence](examples/lifepilot-tunnel.sshd.conf) aux ports de bouclage de Compose. Le compte autorise les redirections locales vers Web et API et refuse les sessions shell, les redirections inverses et les sockets Unix.
+
+Contrôlez la syntaxe et la politique effective avant de recharger OpenSSH. Dans l’exemple, remplacez l’adresse par celle du poste client sur le VPN.
 
 ```sh
-ssh -NT \
-  -L 127.0.0.1:3000:127.0.0.1:3000 \
-  -L 127.0.0.1:8000:127.0.0.1:8000 \
-  compte@hote-vpn
+sudo sshd -t
+sudo sshd -T -C user=lifepilot-tunnel,host=poste-vpn,addr=100.64.0.10 |
+  awk '$1 ~ /^(authenticationmethods|allowtcpforwarding|allowstreamlocalforwarding|permitopen|maxsessions)$/'
 ```
 
-Utilisez `http://localhost:3000` sur le poste client. La connexion SSH chiffre le transport à travers le VPN. PostgreSQL, Redis, MinIO et n8n s’administrent avec `docker compose exec` sur l’hôte. L’accès depuis Internet et les comptes réels restent soumis à G1.
+Conservez un accès d’administration séparé pendant le rechargement. Depuis le poste client sur le VPN, vérifiez l’empreinte de la clé hôte, enregistrez la clé vérifiée dans `known_hosts` puis transférez les deux ports. Les ports locaux de l’exemple correspondent aux URL de développement intégrées au build Web.
+
+```sh
+ssh -NT -o ExitOnForwardFailure=yes -o StrictHostKeyChecking=yes \
+  -L 127.0.0.1:3000:127.0.0.1:3000 \
+  -L 127.0.0.1:8000:127.0.0.1:8000 \
+  lifepilot-tunnel@hote-vpn
+```
+
+Vérifiez `http://localhost:3000/login` et `http://localhost:8000/health` à travers ce tunnel. Pour contrôler le cloisonnement, vérifiez que le port SSH répond depuis le VPN, que la politique d’entrée écarte les interfaces publiques et qu’une redirection vers un autre port est refusée par OpenSSH. PostgreSQL, Redis, MinIO et n8n s’administrent avec `docker compose exec` sur l’hôte via le compte d’administration. L’accès depuis Internet et les comptes réels restent soumis à G1.
+
+La CI utilise `tests/check_private_ssh.sh` pour ouvrir un vrai tunnel sur un démon jetable avec des clés temporaires. Elle teste les deux routes et les refus d’une troisième destination TCP, d’une redirection inverse et d’un shell. La vérification du trajet VPN sur l’hôte cible demeure une étape distincte.
 
 ### Profils facultatifs
 

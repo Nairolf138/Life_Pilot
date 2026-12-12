@@ -92,6 +92,11 @@ jobs:
           EOF
           python3 tests/check_compose_network.py
       - run: docker compose --profile redis --profile minio up --build --wait --wait-timeout 180
+      - name: Tester le tunnel OpenSSH privé
+        run: |
+          web_address=$(docker compose port web 3000)
+          api_address=$(docker compose port api 8000)
+          bash tests/check_private_ssh.sh "${web_address##*:}" "${api_address##*:}"
       - name: Vérifier le stockage S3 privé et son export
         run: |
           docker compose --profile minio exec -T api python - < tests/check_s3_storage.py
