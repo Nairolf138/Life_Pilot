@@ -20,7 +20,7 @@ docker compose -p lifepilot-dev exec -T postgres sh -c \
   'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -Atc "SELECT count(*) FROM lifepilot_migrations"'
 ```
 
-La commande API doit retourner `{"status":"ok","service":"api"}`, la page de connexion doit répondre HTTP 200 et le journal PostgreSQL doit contenir huit entrées pour cette version. Le démarrage de l’API attend la réussite des migrations. Les vérifications HTTP couvrent la disponibilité des processus.
+La commande API doit retourner `{"status":"ok","service":"api"}`, la page de connexion doit répondre HTTP 200 et le journal PostgreSQL doit contenir neuf entrées pour cette version. Le démarrage de l’API attend la réussite des migrations. Les vérifications HTTP couvrent la disponibilité des processus.
 
 Gardez le mot de passe PostgreSQL au format hexadécimal pour son interpolation dans l’URL. Si un port est pris, changez `WEB_PORT` ou `API_PORT` et l’URL `NEXT_PUBLIC_*` correspondante, puis reconstruisez le Web. Les variables publiques sont intégrées au build et l’origine Web configure CORS. L’URL interne `http://api:8000` sert aux requêtes depuis le serveur Next.js.
 
@@ -123,6 +123,8 @@ PostgreSQL verrouille l’exécution des migrations concurrentes. Le journal enr
 
 Pour une base avec journal, la procédure reprend les migrations à la suite des entrées vérifiées. Pour revenir à un schéma antérieur après une migration réussie, restaurez une sauvegarde correspondante dans un environnement isolé. Le journal détecte un jeu de scripts plus ancien et bloque le démarrage.
 
+La migration `007_assistant_action_previews.sql` ajoute une table dédiée aux confirmations temporaires de l’assistant. Elle s’applique au démarrage et préserve les rappels existants. Après la mise à jour, les actions en attente d’une confirmation doivent être prévisualisées à nouveau.
+
 ### Adopter une base historique sans journal
 
 Cette procédure couvre le schéma historique complet jusqu’à `006_create_tax_year_file_documents.sql` avec le catalogue système initial. Utilisez un nouveau projet Compose et un dump PostgreSQL au format personnalisé dans un répertoire privé hors du dépôt. Gardez le volume d’origine et la sauvegarde. Arrêtez les écritures sur la copie pendant toute l’opération.
@@ -150,7 +152,7 @@ Le script vérifie l’empreinte des huit entrées de référence et compare les
 
 Si le schéma est partiel, contient des objets supplémentaires ou si le catalogue système diverge, le script échoue et laisse la copie utilisable pour diagnostic. Examinez l’écart sur la copie avant toute nouvelle tentative. Pour annuler l’adoption, repartez de la sauvegarde d’origine dans un nouveau projet isolé.
 
-Après adoption, démarrez l’API dans le projet isolé avec `docker compose -p lifepilot-adoption up --wait api`. Contrôlez `/health`, les huit entrées de migration et le résultat des lectures métier utilisées pour vérifier la sauvegarde. La preuve disponible porte sur une base historique synthétique. La revue des droits et la restauration complète des documents relèvent de G1.
+Après adoption, revenez au checkout actuel et exécutez `docker compose -p lifepilot-adoption up --build --wait api` dans le même projet isolé. Contrôlez `/health`, les neuf entrées de migration et le résultat des lectures métier utilisées pour vérifier la sauvegarde. La preuve disponible porte sur une base historique synthétique. La revue des droits et la restauration complète des documents relèvent de G1.
 
 ## Dépendances et tests
 
