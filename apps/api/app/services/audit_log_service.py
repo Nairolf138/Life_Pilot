@@ -5,8 +5,12 @@ from __future__ import annotations
 from collections.abc import Mapping
 from dataclasses import dataclass
 from enum import StrEnum
-from typing import Any, Protocol
+from typing import Any
 from uuid import UUID
+
+from sqlalchemy import bindparam, text
+from sqlalchemy.dialects.postgresql import JSONB
+from sqlalchemy.ext.asyncio import AsyncSession
 
 
 class AuditActor(StrEnum):
@@ -27,17 +31,14 @@ class AuditAction(StrEnum):
     IMPORT = "import"
     CATEGORIZATION = "categorization"
     MATCHING = "matching"
+    LOGIN = "login"
 
 
-class AuditDatabase(Protocol):
-    """Contrat minimal attendu d'un client SQL asynchrone."""
+class AuditResult(StrEnum):
+    """Résultat d'une action auditée."""
 
-    async def execute(
-        self,
-        query: str,
-        values: Mapping[str, Any] | None = None,
-    ) -> Any:
-        """Exécute une requête SQL paramétrée."""
+    SUCCESS = "success"
+    FAILURE = "failure"
 
 
 @dataclass(frozen=True, slots=True)
@@ -52,39 +53,34 @@ class AuditLogEntry:
     before_state: Mapping[str, Any] | None = None
     after_state: Mapping[str, Any] | None = None
     reason: str | None = None
+    result: AuditResult | None = None
+    correlation_id: UUID | None = None
 
 
 class AuditLogService:
     """Service dédié à l'enregistrement des changements auditables."""
 
-    def __init__(self, database: AuditDatabase) -> None:
-        self._database = database
+    def __init__(self, session: AsyncSession) -> None:
+        self._session = session
 
     async def record(self, entry: AuditLogEntry) -> None:
-        """Persiste une entrée d'audit dans la table audit_logs."""
+        """Ajoute une entrée d'audit dans la transaction courante."""
 
-        await self._database.execute(
-            """
-            INSERT INTO audit_logs (
-                user_id,
-                actor,
-                action,
-                entity_type,
-                entity_id,
-                before_json,
-                after_json,
-                reason
-            ) VALUES (
-                :user_id,
-                :actor,
-                :action,
-                :entity_type,
-                :entity_id,
-                :before_json,
-                :after_json,
-                :reason
-            )
-            """,
+        await self._session.execute(
+            text(
+                """
+                INSERT INTO audit_logs (
+                    user_id, actor, action, entity_type, entity_id,
+                    before_json, after_json, reason, result, correlation_id
+                ) VALUES (
+                    :user_id, :actor, :action, :entity_type, :entity_id,
+                    :before_json, :after_json, :reason, :result, :correlation_id
+                )
+                """
+            ).bindparams(
+                bindparam("before_json", type_=JSONB(none_as_null=True)),
+                bindparam("after_json", type_=JSONB(none_as_null=True)),
+            ),
             {
                 "user_id": entry.user_id,
                 "actor": entry.actor.value,
@@ -94,5 +90,7 @@ class AuditLogService:
                 "before_json": dict(entry.before_state) if entry.before_state else None,
                 "after_json": dict(entry.after_state) if entry.after_state else None,
                 "reason": entry.reason,
+                "result": entry.result,
+                "correlation_id": entry.correlation_id,
             },
         )

@@ -223,7 +223,10 @@ class CorrelationIdMiddleware(BaseHTTPMiddleware):
         request: Request,
         call_next: RequestResponseEndpoint,
     ) -> Response:
-        correlation_id = request.headers.get(CORRELATION_ID_HEADER) or str(uuid.uuid4())
+        try:
+            correlation_id = str(uuid.UUID(request.headers.get(CORRELATION_ID_HEADER, "")))
+        except ValueError:
+            correlation_id = str(uuid.uuid4())
         token = set_correlation_id(correlation_id)
         try:
             response = await call_next(request)
