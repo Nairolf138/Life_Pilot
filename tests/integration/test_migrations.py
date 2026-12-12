@@ -8,6 +8,7 @@ from app.db.migrate import migrate
 
 SQL = Path(__file__).resolve().parents[2] / "database"
 PREVIEW_MIGRATION = "007_assistant_action_previews.sql"
+AUDIT_MIGRATION = "008_audit_login.sql"
 
 
 @pytest.mark.asyncio
@@ -16,6 +17,8 @@ async def test_migrations_replay_and_upgrade(isolated_database, tmp_path):
     shutil.copytree(SQL, scripts)
     preview_script = scripts / "migrations" / PREVIEW_MIGRATION
     preview_script.unlink()
+    audit_script = scripts / "migrations" / AUDIT_MIGRATION
+    audit_script.unlink()
     url = isolated_database.render_as_string(hide_password=False)
     first = await asyncpg.connect(url)
     second = await asyncpg.connect(url)
@@ -38,11 +41,36 @@ async def test_migrations_replay_and_upgrade(isolated_database, tmp_path):
         shutil.copyfile(SQL / "migrations" / PREVIEW_MIGRATION, preview_script)
         await migrate(first, scripts)
         assert await first.fetchval("SELECT count(*) FROM lifepilot_migrations") == 9
-        assert await first.fetchval("SELECT count(*) FROM assistant_action_previews") == 0
+        assert (
+            await first.fetchval("SELECT count(*) FROM assistant_action_previews") == 0
+        )
         assert await first.fetchval("SELECT email FROM users") == "test@example.org"
         assert await first.fetchval("SELECT id FROM reminders") == reminder_id
 
-        new_script = scripts / "migrations/008_test.sql"
+        legacy_event = await first.fetchrow(
+            "INSERT INTO audit_logs (user_id, actor, action, entity_type, after_json)"
+            " SELECT id, 'user', 'modification', 'reminder', '{\"status\":\"pending\"}' FROM users"
+            " RETURNING *"
+        )
+        shutil.copyfile(SQL / "migrations" / AUDIT_MIGRATION, audit_script)
+        await migrate(first, scripts)
+        assert await first.fetchval("SELECT count(*) FROM lifepilot_migrations") == 10
+        event = await first.fetchrow(
+            "SELECT * FROM audit_logs WHERE id = $1", legacy_event["id"]
+        )
+        assert dict(event) == {
+            **dict(legacy_event),
+            "result": None,
+            "correlation_id": None,
+        }
+        with pytest.raises(
+            asyncpg.CheckViolationError, match="audit_logs_login_result_check"
+        ):
+            await first.execute(
+                "INSERT INTO audit_logs (actor, action, entity_type) VALUES ('system', 'login', 'user')"
+            )
+
+        new_script = scripts / "migrations/009_test.sql"
         new_script.write_text("CREATE TABLE migration_probe (id int); SELECT 1 / 0;")
         with pytest.raises(asyncpg.DivisionByZeroError):
             await migrate(first, scripts)

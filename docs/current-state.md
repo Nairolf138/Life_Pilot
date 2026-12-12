@@ -86,3 +86,7 @@ Les tests HTTP sur PostgreSQL utilisent deux comptes fictifs. Ils couvrent l’a
 ## Phase 1, clé de signature JWT
 
 LP1-05 rend obligatoire une clé de signature explicite pour démarrer l’API. Les tests chargent le point d’entrée FastAPI dans des processus isolés avec des configurations fictives. Ils vérifient le refus d’une clé absente, vide, composée d’espaces ou trop courte et le démarrage avec une clé valide. Les tests de rotation vérifient le rejet des anciens jetons d’accès et de rafraîchissement et l’acceptation des nouveaux. [Tests de configuration](../apps/api/tests/security/test_jwt_settings.py) et [tests des jetons](../apps/api/tests/security/test_auth_tokens.py)
+
+## Phase 1, audit des connexions
+
+Les tests HTTP sur PostgreSQL vérifient la persistance du résultat d’une connexion réussie et des refus pour un mauvais mot de passe ou un compte inconnu. Ils contrôlent la corrélation des événements, les champs de contenu vides et l’absence de jeton en cas d’échec d’écriture du journal. La migration conserve les événements historiques. La revue des droits sur le journal et la couverture des autres actions sensibles font toujours partie de LP1-05. [Tests des connexions](../tests/integration/test_login_audit.py)

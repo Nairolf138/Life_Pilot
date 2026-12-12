@@ -145,6 +145,16 @@ sensibles. Côté API, les règles suivantes sont obligatoires :
 - Les journaux d'audit doivent être protégés contre la modification non autorisée
   et consultables uniquement par des rôles habilités.
 
+Pour une requête `/auth/login` valide, l’API écrit un événement `login` dans
+PostgreSQL avec son résultat et son horodatage. Elle délivre les jetons après
+validation de cette écriture. Un refus identifie uniquement le compte ciblé si
+celui-ci existe. Les événements contiennent des identifiants techniques et
+laissent les champs de contenu libres vides.
+
+Le résultat est corrélé à l’en-tête `X-Correlation-ID` renvoyé par l’API. Le
+serveur conserve un UUID fourni par le client sous sa forme canonique. Il
+génère un UUID en cas d’en-tête absent ou invalide.
+
 ## Sauvegardes chiffrées
 
 - Les sauvegardes de base de données, fichiers, buckets, volumes et exports

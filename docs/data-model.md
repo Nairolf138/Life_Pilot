@@ -9,7 +9,7 @@ Ce document synthétise les tables PostgreSQL de Life Pilot, leur rôle fonction
 - `accounts`, `transactions`, `categories` et `categorization_rules` forment le cœur financier.
 - `emails` et `documents` forment le cœur documentaire, avec des liens possibles vers `transactions`, `contracts`, `vehicles`, `vehicle_events` et `tax_year_files`.
 - `contracts`, `vehicles`, `assets`, `goals` et `reminders` modélisent le suivi patrimonial, administratif et opérationnel.
-- `audit_logs` trace les mutations et traitements automatisés.
+- `audit_logs` trace les connexions, mutations et traitements automatisés.
 
 ## `users`
 
@@ -486,18 +486,22 @@ Gère les rappels utilisateur et notifications issues de sources diverses : cont
 
 **Rôle**
 
-Journalise les actions importantes : création, modification, suppression logique, import, catégorisation et rapprochement.
+Journalise les connexions, les créations et modifications, les suppressions logiques, les imports, les catégorisations et les rapprochements.
 
 **Champs principaux**
 
 - `id` : identifiant UUID primaire.
-- `user_id` : utilisateur concerné, nullable si supprimé.
+- `user_id`, identifiant de l’utilisateur concerné. Pour une connexion, il est rempli après authentification réussie.
 - `actor` : acteur (`user`, `system`, `worker`, `n8n`).
 - `action` : type d'action contrôlé.
 - `entity_type`, `entity_id` : cible métier.
 - `before_json`, `after_json` : état avant/après.
 - `reason` : justification.
+- `result`, obligatoire pour `login`, vaut `success` ou `failure`.
+- `correlation_id`, UUID de la requête lorsqu’il est disponible.
 - `created_at`, `updated_at`.
+
+Pour `login`, `entity_type` vaut `user` et `entity_id` identifie le compte ciblé lorsqu’il existe. La migration 008 conserve les événements précédents avec leurs valeurs d’origine et des champs `result` et `correlation_id` vides.
 
 **Relations**
 

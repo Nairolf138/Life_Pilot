@@ -15,8 +15,16 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import get_settings
+from app.core.logging import get_correlation_id
 from app.core.security import ALGORITHM, create_access_token, verify_password
 from app.db.session import get_db_session
+from app.services.audit_log_service import (
+    AuditAction,
+    AuditActor,
+    AuditLogEntry,
+    AuditLogService,
+    AuditResult,
+)
 
 oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/auth/login")
 
@@ -62,9 +70,26 @@ class AuthService:
         """Valide les identifiants d'un utilisateur actif."""
 
         user_row = await self._fetch_user_by_email(email)
-        if user_row is None or not user_row.password_hash:
-            raise_invalid_credentials()
-        if not verify_password(password, user_row.password_hash):
+        accepted = (
+            user_row is not None
+            and bool(user_row.password_hash)
+            and verify_password(password, user_row.password_hash)
+        )
+        target_id = user_row.id if user_row is not None else None
+        correlation_id = get_correlation_id()
+        await AuditLogService(self._session).record(
+            AuditLogEntry(
+                actor=AuditActor.USER if accepted else AuditActor.SYSTEM,
+                action=AuditAction.LOGIN,
+                entity_type="user",
+                entity_id=target_id,
+                user_id=target_id if accepted else None,
+                result=AuditResult.SUCCESS if accepted else AuditResult.FAILURE,
+                correlation_id=UUID(correlation_id) if correlation_id else None,
+            )
+        )
+        await self._session.commit()
+        if not accepted:
             raise_invalid_credentials()
         return _user_from_row(user_row)
 
@@ -121,6 +146,7 @@ class AuthService:
                     COALESCE(passkey_enabled, false) AS passkey_enabled
                 FROM users
                 WHERE lower(email) = lower(:email)
+                FOR KEY SHARE
                 """
             ),
             {"email": email},
