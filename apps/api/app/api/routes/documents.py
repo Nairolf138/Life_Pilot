@@ -26,6 +26,7 @@ from app.schemas.document import (
 )
 from app.services.auth_service import AuthenticatedUser, get_current_user
 from app.services.document_service import DocumentService, get_document_service
+from app.services.storage_service import MAX_DOCUMENT_REQUEST_BYTES
 
 router = APIRouter(prefix="/documents", tags=["documents"])
 
@@ -71,8 +72,10 @@ async def download_document(
         content=downloaded_file.content,
         media_type=downloaded_file.mime_type or "application/octet-stream",
         headers={
+            "Cache-Control": "no-store",
             "Content-Disposition": f'attachment; filename="{id}"',
             "Content-Length": str(downloaded_file.file_size),
+            "X-Content-Type-Options": "nosniff",
         },
     )
 
@@ -81,6 +84,8 @@ async def download_document(
     "/upload",
     response_model=DocumentUploadResponse,
     status_code=status.HTTP_201_CREATED,
+    max_body_size=MAX_DOCUMENT_REQUEST_BYTES,
+    form_limits={"max_files": 1},
 )
 async def upload_document(
     current_user: Annotated[AuthenticatedUser, Depends(get_current_user)],

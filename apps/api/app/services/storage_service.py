@@ -12,6 +12,32 @@ from fastapi import Depends, HTTPException, UploadFile, status
 
 from app.core.config import Settings, get_settings
 
+MAX_DOCUMENT_FILE_BYTES = 25 * 1024 * 1024
+MAX_DOCUMENT_REQUEST_BYTES = MAX_DOCUMENT_FILE_BYTES + 1024 * 1024
+
+
+def _validate_document_upload_size(size: int) -> None:
+    if size > MAX_DOCUMENT_FILE_BYTES:
+        raise HTTPException(
+            status_code=status.HTTP_413_CONTENT_TOO_LARGE,
+            detail="Le fichier dépasse la limite de 25 Mio.",
+        )
+    if size == 0:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail="Le fichier est vide.",
+        )
+
+
+async def read_document_upload(file: UploadFile) -> bytes:
+    """Lit un fichier multipart dans la limite de taille du dépôt documentaire."""
+
+    if file.size is not None:
+        _validate_document_upload_size(file.size)
+    content = await file.read(MAX_DOCUMENT_FILE_BYTES + 1)
+    _validate_document_upload_size(len(content))
+    return content
+
 
 @dataclass(frozen=True, slots=True)
 class StoredFile:
@@ -143,7 +169,7 @@ class StorageService:
     ) -> StoredFile:
         """Stocke un document et calcule ses métadonnées."""
 
-        content = await file.read()
+        content = await read_document_upload(file)
         return self.upload_document_bytes(
             user_id=user_id,
             document_type=document_type,

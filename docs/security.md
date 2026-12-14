@@ -113,6 +113,17 @@ tunnel peuvent partager le quota si leur adresse de connexion est identique.
 - Les fichiers temporaires issus d'OCR, d'import, d'export ou de traitement de
   documents doivent être supprimés dès qu'ils ne sont plus nécessaires.
 
+Les routes `/documents/upload` et `/internal/n8n/documents` acceptent un fichier
+par requête, jusqu’à 25 Mio. FastAPI borne le corps multipart à 26 Mio, y compris
+pour les flux de taille inconnue, et renvoie HTTP 413 au-delà du plafond.
+Un fichier vide reçoit HTTP 422. Le dépôt n8n vérifie la signature `%PDF-`
+du contenu avant stockage et renvoie HTTP 415 en son absence. Le dépôt manuel
+conserve ses formats habituels.
+
+Après le contrôle d’appartenance et d’intégrité, le téléchargement renvoie le
+fichier en pièce jointe avec `Cache-Control: no-store` et
+`X-Content-Type-Options: nosniff`.
+
 ## Logs et règles de journalisation côté API
 
 Les logs doivent permettre le diagnostic et l'audit sans exposer de données

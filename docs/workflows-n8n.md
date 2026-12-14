@@ -151,14 +151,14 @@ Champs : `file`, `user_id`, `document_type`, `title`.
 
 - Les nœuds de téléchargement et d'envoi utilisent `continueOnFail` pour journaliser sans bloquer tout le lot.
 - Réessayer automatiquement les erreurs réseau et `5xx` avec backoff court.
-- Ne pas réessayer les pièces jointes non PDF ou les erreurs d'autorisation sans action utilisateur.
+- Traiter les refus de format, de taille ou d’autorisation avant de relancer l’envoi.
 - Le backend doit dédupliquer par hash de fichier, identifiant Gmail ou métadonnées stables afin que les retries restent sûrs.
 
 ### Règles de sécurité
 
 - Utiliser un accès Gmail en lecture seule ; ne pas supprimer ni modifier les emails.
 - Ne pas loguer le contenu des emails ni les PDF, uniquement les identifiants techniques et messages d'erreur résumés.
-- Refuser les fichiers non PDF et appliquer une limite de taille côté backend.
+- `/internal/n8n/documents` vérifie la signature PDF, accepte un fichier par requête et limite la taille à 25 Mio, avec un plafond multipart de 26 Mio. [Contrôles des fichiers](security.md#stockage-des-documents-et-fichiers-privés)
 - Vérifier le secret interne et l'appartenance du document à `LIFEPILOT_USER_ID`.
 
 ## `subscription-monitor`
