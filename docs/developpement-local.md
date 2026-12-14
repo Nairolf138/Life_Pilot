@@ -20,9 +20,9 @@ docker compose -p lifepilot-dev exec -T postgres sh -c \
   'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -Atc "SELECT count(*) FROM lifepilot_migrations"'
 ```
 
-La commande API doit retourner `{"status":"ok","service":"api"}`, la page de connexion doit répondre HTTP 200 et le journal PostgreSQL doit contenir dix entrées pour cette version. Le démarrage de l’API attend la réussite des migrations. Les vérifications HTTP couvrent la disponibilité des processus.
+La commande API doit retourner `{"status":"ok","service":"api"}`, la page de connexion doit répondre HTTP 200 et le journal PostgreSQL doit contenir onze entrées pour cette version. Le démarrage de l’API attend la réussite des migrations. Les vérifications HTTP couvrent la disponibilité des processus.
 
-Compose transmet `JWT_SECRET` à l’API comme `SECRET_KEY`. Si vous lancez l’API directement, configurez `SECRET_KEY` avec une clé d’au moins 32 octets. L’API vérifie cette configuration au démarrage. Pour remplacer la clé dans `.env` sur un projet en cours d’exécution, recréez le service avec `docker compose -p lifepilot-dev up --no-deps --force-recreate --wait api`. Le changement invalide les jetons d’accès et de rafraîchissement existants. [Gestion des secrets](security.md#gestion-des-secrets)
+Compose transmet `JWT_SECRET` à l’API comme `SECRET_KEY`. Si vous lancez l’API directement, configurez `SECRET_KEY` avec une clé d’au moins 32 octets et utilisez `--no-proxy-headers` avec Uvicorn pour reproduire le comportement de la limite de débit sous Compose. L’API vérifie la clé au démarrage. Pour remplacer la clé dans `.env` sur un projet en cours d’exécution, recréez le service avec `docker compose -p lifepilot-dev up --no-deps --force-recreate --wait api`. Le changement invalide les jetons d’accès et de rafraîchissement existants. [Gestion des secrets](security.md#gestion-des-secrets) et [authentification](security.md#authentification)
 
 Gardez le mot de passe PostgreSQL au format hexadécimal pour son interpolation dans l’URL. Si un port est pris, changez `WEB_PORT` ou `API_PORT` et l’URL `NEXT_PUBLIC_*` correspondante, puis reconstruisez le Web. Les variables publiques sont intégrées au build et l’origine Web configure CORS. L’URL interne `http://api:8000` sert aux requêtes depuis le serveur Next.js.
 
@@ -129,6 +129,8 @@ La migration `007_assistant_action_previews.sql` ajoute une table dédiée aux c
 
 La migration `008_audit_login.sql` ajoute le résultat et l’identifiant de corrélation au journal d’audit existant et autorise les événements de connexion. Elle conserve les événements déjà enregistrés.
 
+La migration `009_auth_rate_limits.sql` ajoute une table de compteurs temporaires pour les routes de connexion et de rafraîchissement.
+
 ### Adopter une base historique sans journal
 
 Cette procédure couvre le schéma historique complet jusqu’à `006_create_tax_year_file_documents.sql` avec le catalogue système initial. Utilisez un nouveau projet Compose et un dump PostgreSQL au format personnalisé dans un répertoire privé hors du dépôt. Gardez le volume d’origine et la sauvegarde. Arrêtez les écritures sur la copie pendant toute l’opération.
@@ -156,7 +158,7 @@ Le script vérifie l’empreinte des huit entrées de référence et compare les
 
 Si le schéma est partiel, contient des objets supplémentaires ou si le catalogue système diverge, le script échoue et laisse la copie utilisable pour diagnostic. Examinez l’écart sur la copie avant toute nouvelle tentative. Pour annuler l’adoption, repartez de la sauvegarde d’origine dans un nouveau projet isolé.
 
-Après adoption, revenez au checkout actuel et exécutez `docker compose -p lifepilot-adoption up --build --wait api` dans le même projet isolé. Contrôlez `/health`, les dix entrées de migration et le résultat des lectures métier utilisées pour vérifier la sauvegarde. La preuve disponible porte sur une base historique synthétique. La revue des droits et la restauration complète des documents relèvent de G1.
+Après adoption, revenez au checkout actuel et exécutez `docker compose -p lifepilot-adoption up --build --wait api` dans le même projet isolé. Contrôlez `/health`, les onze entrées de migration et le résultat des lectures métier utilisées pour vérifier la sauvegarde. La preuve disponible porte sur une base historique synthétique. La revue des droits et la restauration complète des documents relèvent de G1.
 
 ## Dépendances et tests
 

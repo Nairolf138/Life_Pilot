@@ -92,6 +92,32 @@ jobs:
           EOF
           python3 tests/check_compose_network.py
       - run: docker compose --profile redis --profile minio up --build --wait --wait-timeout 180
+      - name: Vérifier la limite de connexion depuis la boucle locale
+        run: |
+          docker compose exec -T api python - <<'PY'
+          import json
+          from urllib.error import HTTPError
+          from urllib.request import Request, urlopen
+
+          payload = json.dumps({
+              "email": "rate-limit-ci@example.org",
+              "password": "FictitiousTestPassword!",
+          }).encode()
+          for attempt in range(1, 12):
+              request = Request("http://127.0.0.1:8000/auth/login", data=payload, headers={
+                  "Content-Type": "application/json",
+                  "X-Forwarded-For": f"192.0.2.{attempt}",
+              })
+              try:
+                  with urlopen(request, timeout=5) as response:
+                      raise AssertionError(f"Réponse inattendue {response.status}")
+              except HTTPError as error:
+                  with error:
+                      expected = 401 if attempt <= 10 else 429
+                      assert error.code == expected, (attempt, error.code)
+                      if expected == 429:
+                          assert 1 <= int(error.headers["Retry-After"]) <= 60
+          PY
       - name: Tester le tunnel OpenSSH privé
         run: |
           web_address=$(docker compose port web 3000)

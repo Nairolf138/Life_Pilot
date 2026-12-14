@@ -9,6 +9,7 @@ from app.db.migrate import migrate
 SQL = Path(__file__).resolve().parents[2] / "database"
 PREVIEW_MIGRATION = "007_assistant_action_previews.sql"
 AUDIT_MIGRATION = "008_audit_login.sql"
+RATE_LIMIT_MIGRATION = "009_auth_rate_limits.sql"
 
 
 @pytest.mark.asyncio
@@ -19,6 +20,8 @@ async def test_migrations_replay_and_upgrade(isolated_database, tmp_path):
     preview_script.unlink()
     audit_script = scripts / "migrations" / AUDIT_MIGRATION
     audit_script.unlink()
+    rate_limit_script = scripts / "migrations" / RATE_LIMIT_MIGRATION
+    rate_limit_script.unlink()
     url = isolated_database.render_as_string(hide_password=False)
     first = await asyncpg.connect(url)
     second = await asyncpg.connect(url)
@@ -70,7 +73,16 @@ async def test_migrations_replay_and_upgrade(isolated_database, tmp_path):
                 "INSERT INTO audit_logs (actor, action, entity_type) VALUES ('system', 'login', 'user')"
             )
 
-        new_script = scripts / "migrations/009_test.sql"
+        shutil.copyfile(SQL / "migrations" / RATE_LIMIT_MIGRATION, rate_limit_script)
+        await migrate(first, scripts)
+        assert await first.fetchval("SELECT count(*) FROM lifepilot_migrations") == 11
+        assert await first.fetchval("SELECT count(*) FROM auth_rate_limits") == 0
+        assert (
+            await first.fetchrow("SELECT * FROM audit_logs WHERE id = $1", event["id"])
+            == event
+        )
+
+        new_script = scripts / "migrations/010_test.sql"
         new_script.write_text("CREATE TABLE migration_probe (id int); SELECT 1 / 0;")
         with pytest.raises(asyncpg.DivisionByZeroError):
             await migrate(first, scripts)

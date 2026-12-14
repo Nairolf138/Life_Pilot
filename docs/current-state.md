@@ -90,3 +90,7 @@ LP1-05 rend obligatoire une clé de signature explicite pour démarrer l’API. 
 ## Phase 1, audit des connexions
 
 Les tests HTTP sur PostgreSQL vérifient la persistance du résultat d’une connexion réussie et des refus pour un mauvais mot de passe ou un compte inconnu. Ils contrôlent la corrélation des événements, les champs de contenu vides et l’absence de jeton en cas d’échec d’écriture du journal. La migration conserve les événements historiques. La revue des droits sur le journal et la couverture des autres actions sensibles font toujours partie de LP1-05. [Tests des connexions](../tests/integration/test_login_audit.py)
+
+## Phase 1, débit des routes d’authentification
+
+Les tests HTTP sur PostgreSQL vérifient les quotas de connexion et de rafraîchissement, les réponses HTTP 429 avec `Retry-After`, le partage des compteurs entre instances, l’isolation entre adresses et la remise à zéro après expiration. Le job Réseau Compose teste le quota de connexion sur l’Uvicorn réellement démarré, avec des en-têtes de proxy synthétiques. [Contrat d’authentification](security.md#authentification) et [tests des quotas](../tests/integration/test_auth_rate_limits.py)
