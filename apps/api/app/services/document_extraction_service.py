@@ -222,7 +222,7 @@ def is_image_mime_type(mime_type: str | None) -> bool:
 def looks_like_pdf(content: bytes) -> bool:
     """Détecte rapidement un PDF lorsque le type MIME est absent."""
 
-    return content.startswith(b"%PDF")
+    return content.startswith(b"%PDF-")
 
 
 def extract_business_fields(text: str) -> ExtractedBusinessFields:

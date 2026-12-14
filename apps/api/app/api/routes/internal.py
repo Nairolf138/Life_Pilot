@@ -25,6 +25,7 @@ from app.schemas.document import (
     DocumentUploadResponse,
 )
 from app.services.document_service import DocumentService, get_document_service
+from app.services.storage_service import MAX_DOCUMENT_REQUEST_BYTES
 
 router = APIRouter(prefix="/internal", tags=["internal"])
 
@@ -60,6 +61,8 @@ async def verify_n8n_secret(
     response_model=InternalDocumentIngestionResponse,
     status_code=status.HTTP_201_CREATED,
     dependencies=[Depends(verify_n8n_secret)],
+    max_body_size=MAX_DOCUMENT_REQUEST_BYTES,
+    form_limits={"max_files": 1},
 )
 async def ingest_n8n_document(
     document_service: Annotated[DocumentService, Depends(get_document_service)],
@@ -87,13 +90,13 @@ async def ingest_n8n_document(
         "gmail_document_ingestion",
         user_id=str(user_id),
         document_type=document_type,
-        filename=file.filename,
     )
     uploaded = await document_service.upload_document(
         user_id,
         file=file,
         document_type=document_type,
         title=title,
+        require_pdf=True,
     )
     extracted = await document_service.extract_document(
         user_id, uploaded.document.id, DocumentExtractRequest()

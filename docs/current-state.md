@@ -94,3 +94,7 @@ Les tests HTTP sur PostgreSQL vérifient la persistance du résultat d’une con
 ## Phase 1, débit des routes d’authentification
 
 Les tests HTTP sur PostgreSQL vérifient les quotas de connexion et de rafraîchissement, les réponses HTTP 429 avec `Retry-After`, le partage des compteurs entre instances, l’isolation entre adresses et la remise à zéro après expiration. Le job Réseau Compose teste le quota de connexion sur l’Uvicorn réellement démarré, avec des en-têtes de proxy synthétiques. [Contrat d’authentification](security.md#authentification) et [tests des quotas](../tests/integration/test_auth_rate_limits.py)
+
+## Phase 1, contrôles des fichiers documentaires
+
+Les tests HTTP sur PostgreSQL et stockage local couvrent les deux routes de dépôt documentaire. Ils vérifient les rejets avant stockage, dont les corps multipart trop volumineux envoyés en flux et les pièces jointes dont le contenu ne correspond pas au format PDF attendu par n8n. Les tests de téléchargement couvrent le propriétaire, le refus aux autres utilisateurs et la détection d’un contenu modifié. Les tests utilisent des documents fictifs et une requête locale simulant l’appel de n8n. [Contrôles des fichiers](security.md#stockage-des-documents-et-fichiers-privés) et [tests de dépôt et de téléchargement](../tests/integration/test_document_file_controls.py)

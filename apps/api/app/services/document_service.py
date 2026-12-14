@@ -23,11 +23,15 @@ from app.services.document_classification_service import (
     DocumentClassificationInput,
     DocumentClassificationService,
 )
-from app.services.document_extraction_service import DocumentExtractionService
+from app.services.document_extraction_service import (
+    DocumentExtractionService,
+    looks_like_pdf,
+)
 from app.services.storage_service import (
     DownloadedFile,
     StorageService,
     get_storage_service,
+    read_document_upload,
 )
 
 
@@ -122,10 +126,16 @@ class DocumentService:
         file: UploadFile,
         document_type: str,
         title: str | None = None,
+        require_pdf: bool = False,
     ) -> DocumentUploadResponse:
         """Stocke un fichier et crée le document, en évitant les doublons par hash."""
 
-        content = await file.read()
+        content = await read_document_upload(file)
+        if require_pdf and not looks_like_pdf(content):
+            raise HTTPException(
+                status_code=status.HTTP_415_UNSUPPORTED_MEDIA_TYPE,
+                detail="Un fichier PDF est requis pour ce dépôt.",
+            )
         file_hash = self._storage_service.calculate_file_hash(content)
         existing = await self._fetch_document_by_hash(user_id, file_hash)
         if existing is not None:
@@ -138,7 +148,7 @@ class DocumentService:
             document_type=document_type,
             filename=file.filename,
             content=content,
-            mime_type=file.content_type,
+            mime_type="application/pdf" if require_pdf else file.content_type,
         )
 
         result = await self._session.execute(
