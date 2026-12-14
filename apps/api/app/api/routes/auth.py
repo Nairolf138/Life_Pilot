@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, status
+from fastapi import APIRouter, Depends, Request, status
 from pydantic import BaseModel, EmailStr, Field
 
 from app.services.auth_service import (
@@ -63,10 +63,14 @@ class LogoutResponse(BaseModel):
 @router.post("/login", response_model=TokenResponse)
 async def login(
     payload: LoginRequest,
+    request: Request,
     auth_service: Annotated[AuthService, Depends(get_auth_service)],
 ) -> TokenResponse:
     """Authentifie un utilisateur et retourne une paire de JWT expirables."""
 
+    await auth_service.reserve_auth_attempt(
+        "login", request.client.host if request.client else None
+    )
     user = await auth_service.authenticate(payload.email, payload.password)
     return _token_response(create_token_pair(user))
 
@@ -84,10 +88,14 @@ async def logout(
 @router.post("/refresh", response_model=TokenResponse)
 async def refresh(
     payload: RefreshRequest,
+    request: Request,
     auth_service: Annotated[AuthService, Depends(get_auth_service)],
 ) -> TokenResponse:
     """Émet une nouvelle paire de jetons depuis un refresh token valide."""
 
+    await auth_service.reserve_auth_attempt(
+        "refresh", request.client.host if request.client else None
+    )
     return _token_response(await auth_service.refresh(payload.refresh_token))
 
 

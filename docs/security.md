@@ -85,6 +85,18 @@ réduction des données exposées.
   prévue pour les comptes utilisateurs, les administrateurs et les accès aux
   services critiques.
 
+L’API autorise jusqu’à 10 tentatives sur `/auth/login` et 60 sur `/auth/refresh`
+par fenêtre d’une minute et par adresse de connexion observée. Le premier appel
+dont le format est valide ouvre la fenêtre. La tentative est comptée avant la
+vérification des identifiants ou du jeton. Une fois le quota atteint, l’API
+renvoie HTTP 429 et `Retry-After` en secondes.
+
+Les processus API partagent les compteurs PostgreSQL. La table conserve une
+empreinte HMAC de l’adresse et purge les compteurs expirés lors des appels
+d’authentification. Sous Compose, Uvicorn ignore les en-têtes de proxy pour
+identifier l’adresse de connexion. Des clients qui empruntent un même proxy ou
+tunnel peuvent partager le quota si leur adresse de connexion est identique.
+
 ## Stockage des documents et fichiers privés
 
 - Les fichiers de documents utilisateurs sont stockés dans un espace privé et

@@ -5,7 +5,8 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import timedelta
 from enum import StrEnum
-from typing import Annotated
+from hmac import digest
+from typing import Annotated, Literal
 from uuid import UUID
 
 import jwt
@@ -27,6 +28,7 @@ from app.services.audit_log_service import (
 )
 
 oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/auth/login")
+ATTEMPTS_PER_MINUTE = {"login": 10, "refresh": 60}
 
 
 class TokenType(StrEnum):
@@ -65,6 +67,58 @@ class AuthService:
 
     def __init__(self, session: AsyncSession) -> None:
         self._session = session
+
+    async def reserve_auth_attempt(
+        self, route: Literal["login", "refresh"], client_host: str | None
+    ) -> None:
+        """Compte une tentative avant la vérification des identifiants."""
+
+        client_key = digest(
+            get_settings().require_jwt_key(),
+            f"auth-rate-limit:{client_host or ''}".encode(),
+            "sha256",
+        )
+        bucket = {"route": route, "client_key": client_key}
+        await self._session.execute(
+            text("DELETE FROM auth_rate_limits WHERE expires_at <= statement_timestamp()")
+        )
+        allowed = await self._session.scalar(
+            text(
+                """
+                INSERT INTO auth_rate_limits (route, client_key, attempts, expires_at)
+                VALUES (:route, :client_key, 1, statement_timestamp() + INTERVAL '1 minute')
+                ON CONFLICT (route, client_key) DO UPDATE
+                SET attempts = CASE WHEN auth_rate_limits.expires_at <= statement_timestamp()
+                                    THEN 1 ELSE auth_rate_limits.attempts + 1 END,
+                    expires_at = CASE WHEN auth_rate_limits.expires_at <= statement_timestamp()
+                                      THEN excluded.expires_at ELSE auth_rate_limits.expires_at END
+                WHERE auth_rate_limits.expires_at <= statement_timestamp()
+                   OR auth_rate_limits.attempts < :limit
+                RETURNING 1
+                """
+            ),
+            {**bucket, "limit": ATTEMPTS_PER_MINUTE[route]},
+        )
+        if allowed is not None:
+            await self._session.commit()
+            return
+
+        result = await self._session.execute(
+            text(
+                """
+                SELECT GREATEST(1, CEIL(EXTRACT(EPOCH FROM expires_at - clock_timestamp())))::int
+                FROM auth_rate_limits WHERE route = :route AND client_key = :client_key
+                """
+            ),
+            bucket,
+        )
+        retry_after = result.scalar_one()
+        await self._session.commit()
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail="Trop de tentatives. Réessayez plus tard.",
+            headers={"Retry-After": str(retry_after)},
+        )
 
     async def authenticate(self, email: str, password: str) -> AuthenticatedUser:
         """Valide les identifiants d'un utilisateur actif."""

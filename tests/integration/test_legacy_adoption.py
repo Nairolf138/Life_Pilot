@@ -145,7 +145,7 @@ async def test_adopt_restored_legacy_database(
             await migrate(connection, SQL)
             assert (
                 await connection.fetchval("SELECT count(*) FROM lifepilot_migrations")
-                == 10
+                == 11
             )
             assert await connection.fetch(FINANCIAL_ROWS) == original_rows
             assert await connection.fetchrow(ASSURANCES) == old_category
