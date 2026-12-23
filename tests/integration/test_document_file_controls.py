@@ -1,9 +1,11 @@
 from pathlib import Path
 from uuid import UUID
 
+import httpx
 import pytest
 import pytest_asyncio
 from app.core.config import get_settings
+from app.core.logging import CORRELATION_ID_HEADER
 from app.core.security import create_access_token
 from app.services.storage_service import (
     MAX_DOCUMENT_FILE_BYTES,
@@ -110,7 +112,8 @@ async def test_private_download_checks_owner_and_file_integrity(
 
     url = f"/documents/{document_id}/download"
     assert (await client.get(url)).status_code == 401
-    assert (await client.get(url, headers=bearer(accounts["other"]))).status_code == 404
+    unauthorized = await client.get(url, headers=bearer(accounts["other"]))
+    assert unauthorized.status_code == 404
     download = await client.get(url, headers=headers)
     assert download.status_code == 200 and download.content == content
     assert download.headers["Content-Type"].startswith("text/plain")
@@ -123,7 +126,72 @@ async def test_private_download_checks_owner_and_file_integrity(
         {"id": UUID(document_id)},
     )
     (tmp_path / "documents" / path).write_bytes(b"Contenu de test modifie")
-    assert (await client.get(url, headers=headers)).status_code == 409
+    altered = await client.get(url, headers=headers)
+    assert altered.status_code == 409
+
+    events = await db_session.execute(
+        text(
+            """
+            SELECT user_id, result, correlation_id, entity_id, entity_type, actor, created_at,
+                   (before_json IS NULL AND after_json IS NULL AND reason IS NULL) AS payload_empty
+            FROM audit_logs WHERE action = 'document_download'
+            """
+        )
+    )
+    rows = events.all()
+    expected = {
+        UUID(unauthorized.headers[CORRELATION_ID_HEADER]): (
+            accounts["other"],
+            "failure",
+        ),
+        UUID(download.headers[CORRELATION_ID_HEADER]): (accounts["owner"], "success"),
+        UUID(altered.headers[CORRELATION_ID_HEADER]): (accounts["owner"], "failure"),
+    }
+    assert len(rows) == len(expected)
+    for row in rows:
+        assert (row.user_id, row.result) == expected[row.correlation_id]
+        assert row.entity_id == UUID(document_id)
+        assert row.entity_type == "document" and row.actor == "user"
+        assert row.created_at is not None and row.payload_empty
+
+
+async def test_download_requires_a_successful_audit_write(client, db_session, accounts):
+    headers = bearer(accounts["owner"])
+    content = b"Contenu prive synthetique"
+    upload = await client.post(
+        UPLOAD,
+        headers=headers,
+        data={"document_type": "invoice"},
+        files={"file": ("fixture.txt", content, "text/plain")},
+    )
+    assert upload.status_code == 201, upload.text
+    url = f"/documents/{upload.json()['document']['id']}/download"
+    await db_session.execute(
+        text(
+            "ALTER TABLE audit_logs ADD CONSTRAINT fixture_download_audit_failure"
+            " CHECK (action <> 'document_download')"
+        )
+    )
+    await db_session.commit()
+
+    from app.main import create_app
+
+    async with httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=create_app(), raise_app_exceptions=False),
+        base_url="http://testserver",
+    ) as error_client:
+        failed = await error_client.get(url, headers=headers)
+    assert failed.status_code == 500
+    assert content not in failed.content
+    assert await db_session.scalar(text("SELECT count(*) FROM audit_logs")) == 0
+
+    await db_session.execute(
+        text("ALTER TABLE audit_logs DROP CONSTRAINT fixture_download_audit_failure")
+    )
+    await db_session.commit()
+    retried = await client.get(url, headers=headers)
+    assert retried.status_code == 200 and retried.content == content
+    assert await db_session.scalar(text("SELECT result FROM audit_logs")) == "success"
 
 
 async def test_internal_upload_checks_pdf_content(

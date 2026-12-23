@@ -32,6 +32,7 @@ class AuditAction(StrEnum):
     CATEGORIZATION = "categorization"
     MATCHING = "matching"
     LOGIN = "login"
+    DOCUMENT_DOWNLOAD = "document_download"
 
 
 class AuditResult(StrEnum):

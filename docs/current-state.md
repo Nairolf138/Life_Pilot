@@ -98,3 +98,7 @@ Les tests HTTP sur PostgreSQL vérifient les quotas de connexion et de rafraîch
 ## Phase 1, contrôles des fichiers documentaires
 
 Les tests HTTP sur PostgreSQL et stockage local couvrent les deux routes de dépôt documentaire. Ils vérifient les rejets avant stockage, dont les corps multipart trop volumineux envoyés en flux et les pièces jointes dont le contenu ne correspond pas au format PDF attendu par n8n. Les tests de téléchargement couvrent le propriétaire, le refus aux autres utilisateurs et la détection d’un contenu modifié. Les tests utilisent des documents fictifs et une requête locale simulant l’appel de n8n. [Contrôles des fichiers](security.md#stockage-des-documents-et-fichiers-privés) et [tests de dépôt et de téléchargement](../tests/integration/test_document_file_controls.py)
+
+## Phase 1, audit des téléchargements privés
+
+Les tests HTTP sur PostgreSQL et stockage local vérifient l’écriture d’un événement corrélé pour le téléchargement autorisé, le refus à un autre compte et la détection d’un fichier altéré. Une panne d’écriture simulée par PostgreSQL empêche l’envoi du document. La migration préserve les anciens événements. La séparation des droits sur le journal et l’audit des autres accès documentaires restent à valider pour LP1-05. [Règles d’audit](security.md#audit-trail) et [tests des téléchargements](../tests/integration/test_document_file_controls.py)

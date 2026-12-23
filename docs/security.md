@@ -174,7 +174,13 @@ validation de cette écriture. Un refus identifie uniquement le compte ciblé si
 celui-ci existe. Les événements contiennent des identifiants techniques et
 laissent les champs de contenu libres vides.
 
-Le résultat est corrélé à l’en-tête `X-Correlation-ID` renvoyé par l’API. Le
+Pour un téléchargement authentifié, l’événement `document_download` associe
+l’utilisateur qui fait la demande, le document visé et le résultat. Un refus
+d’accès ou d’intégrité est journalisé avec `failure`. L’API transmet le fichier
+après avoir enregistré `success`. Le journal reçoit uniquement des identifiants
+techniques, un horodatage et le résultat.
+
+Chaque événement est corrélé à l’en-tête `X-Correlation-ID` renvoyé par l’API. Le
 serveur conserve un UUID fourni par le client sous sa forme canonique. Il
 génère un UUID en cas d’en-tête absent ou invalide.
 

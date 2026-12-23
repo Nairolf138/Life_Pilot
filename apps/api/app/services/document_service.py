@@ -12,12 +12,20 @@ from fastapi import Depends, HTTPException, UploadFile, status
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.logging import get_correlation_id
 from app.db.session import get_db_session
 from app.schemas.document import (
     DocumentExtractRequest,
     DocumentTransactionLink,
     DocumentUpdate,
     DocumentUploadResponse,
+)
+from app.services.audit_log_service import (
+    AuditAction,
+    AuditActor,
+    AuditLogEntry,
+    AuditLogService,
+    AuditResult,
 )
 from app.services.document_classification_service import (
     DocumentClassificationInput,
@@ -183,16 +191,40 @@ class DocumentService:
         user_id: UUID,
         document_id: UUID,
     ) -> DownloadedFile:
-        """Retourne le contenu après contrôle d'appartenance utilisateur."""
+        """Vérifie le document et valide l'audit avant de retourner le contenu."""
 
-        document = await self.get_document(user_id, document_id)
-        return self._storage_service.download_document_file(
-            user_id=user_id,
-            document_type=document.document_type,
-            file_path=document.file_path,
-            file_hash=document.file_hash,
-            mime_type=document.mime_type,
+        try:
+            document = await self.get_document(user_id, document_id)
+            downloaded = self._storage_service.download_document_file(
+                user_id=user_id,
+                document_type=document.document_type,
+                file_path=document.file_path,
+                file_hash=document.file_hash,
+                mime_type=document.mime_type,
+            )
+        except HTTPException:
+            await self._record_download(user_id, document_id, AuditResult.FAILURE)
+            raise
+
+        await self._record_download(user_id, document_id, AuditResult.SUCCESS)
+        return downloaded
+
+    async def _record_download(
+        self, user_id: UUID, document_id: UUID, result: AuditResult
+    ) -> None:
+        correlation_id = get_correlation_id()
+        await AuditLogService(self._session).record(
+            AuditLogEntry(
+                actor=AuditActor.USER,
+                user_id=user_id,
+                action=AuditAction.DOCUMENT_DOWNLOAD,
+                entity_type="document",
+                entity_id=document_id,
+                result=result,
+                correlation_id=UUID(correlation_id) if correlation_id else None,
+            )
         )
+        await self._session.commit()
 
     async def extract_document(
         self,
