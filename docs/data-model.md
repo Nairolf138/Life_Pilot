@@ -486,7 +486,7 @@ Gère les rappels utilisateur et notifications issues de sources diverses : cont
 
 **Rôle**
 
-Journalise les connexions, les créations et modifications, les suppressions logiques, les imports, les catégorisations et les rapprochements.
+Journalise les connexions, les téléchargements de documents, les créations et modifications, les suppressions logiques, les imports, les catégorisations et les rapprochements.
 
 **Champs principaux**
 
@@ -497,11 +497,13 @@ Journalise les connexions, les créations et modifications, les suppressions log
 - `entity_type`, `entity_id` : cible métier.
 - `before_json`, `after_json` : état avant/après.
 - `reason` : justification.
-- `result`, obligatoire pour `login`, vaut `success` ou `failure`.
+- `result`, obligatoire pour `login` et `document_download`, vaut `success` ou `failure`.
 - `correlation_id`, UUID de la requête lorsqu’il est disponible.
 - `created_at`, `updated_at`.
 
 Pour `login`, `entity_type` vaut `user` et `entity_id` identifie le compte ciblé lorsqu’il existe. La migration 008 conserve les événements précédents avec leurs valeurs d’origine et des champs `result` et `correlation_id` vides.
+
+Pour `document_download`, `user_id` identifie le demandeur authentifié. `entity_type` vaut `document` et `entity_id` désigne le document demandé, que l’accès soit accordé ou refusé.
 
 **Relations**
 
