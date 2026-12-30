@@ -24,6 +24,7 @@ from app.schemas.document import (
     DocumentResponse,
     DocumentUploadResponse,
 )
+from app.services.audit_log_service import AuditActor
 from app.services.document_service import DocumentService, get_document_service
 from app.services.storage_service import MAX_DOCUMENT_REQUEST_BYTES
 
@@ -99,7 +100,7 @@ async def ingest_n8n_document(
         require_pdf=True,
     )
     extracted = await document_service.extract_document(
-        user_id, uploaded.document.id, DocumentExtractRequest()
+        user_id, uploaded.document.id, DocumentExtractRequest(), actor=AuditActor.N8N
     )
     log_n8n_workflow(
         "n8n_workflow_completed",

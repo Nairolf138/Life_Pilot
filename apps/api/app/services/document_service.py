@@ -101,7 +101,11 @@ class DocumentService:
             ),
             {"user_id": user_id},
         )
-        return [_document_from_row(row) for row in result.mappings().all()]
+        documents = [_document_from_row(row) for row in result.mappings().all()]
+        await self._record_document_access(
+            user_id, AuditAction.DOCUMENT_READ, AuditResult.SUCCESS
+        )
+        return documents
 
     async def count_financial_unmatched_documents(self, user_id: UUID) -> int:
         """Compte les documents financiers non rapprochés de l'utilisateur."""
@@ -122,10 +126,24 @@ class DocumentService:
     async def get_document(self, user_id: UUID, document_id: UUID) -> DocumentRecord:
         """Retourne un document appartenant à l'utilisateur courant."""
 
-        row = await self._fetch_document(user_id, document_id)
-        if row is None:
-            raise_document_not_found()
-        return _document_from_row(row)
+        try:
+            document = await self._get_document_record(user_id, document_id)
+        except HTTPException:
+            await self._record_document_access(
+                user_id,
+                AuditAction.DOCUMENT_READ,
+                AuditResult.FAILURE,
+                document_id=document_id,
+            )
+            raise
+
+        await self._record_document_access(
+            user_id,
+            AuditAction.DOCUMENT_READ,
+            AuditResult.SUCCESS,
+            document_id=document_id,
+        )
+        return document
 
     async def upload_document(
         self,
@@ -193,8 +211,20 @@ class DocumentService:
     ) -> DownloadedFile:
         """Vérifie le document et valide l'audit avant de retourner le contenu."""
 
+        return await self._read_document_file(
+            user_id, document_id, AuditAction.DOCUMENT_DOWNLOAD
+        )
+
+    async def _read_document_file(
+        self,
+        user_id: UUID,
+        document_id: UUID,
+        action: AuditAction,
+        *,
+        actor: AuditActor = AuditActor.USER,
+    ) -> DownloadedFile:
         try:
-            document = await self.get_document(user_id, document_id)
+            document = await self._get_document_record(user_id, document_id)
             downloaded = self._storage_service.download_document_file(
                 user_id=user_id,
                 document_type=document.document_type,
@@ -203,22 +233,37 @@ class DocumentService:
                 mime_type=document.mime_type,
             )
         except HTTPException:
-            await self._record_download(user_id, document_id, AuditResult.FAILURE)
+            await self._record_document_access(
+                user_id,
+                action,
+                AuditResult.FAILURE,
+                document_id=document_id,
+                actor=actor,
+            )
             raise
 
-        await self._record_download(user_id, document_id, AuditResult.SUCCESS)
+        await self._record_document_access(
+            user_id, action, AuditResult.SUCCESS, document_id=document_id, actor=actor
+        )
         return downloaded
 
-    async def _record_download(
-        self, user_id: UUID, document_id: UUID, result: AuditResult
+    async def _record_document_access(
+        self,
+        user_id: UUID,
+        action: AuditAction,
+        result: AuditResult,
+        *,
+        document_id: UUID | None = None,
+        actor: AuditActor = AuditActor.USER,
     ) -> None:
         correlation_id = get_correlation_id()
+        entity_type = "document_collection" if document_id is None else "document"
         await AuditLogService(self._session).record(
             AuditLogEntry(
-                actor=AuditActor.USER,
+                actor=actor,
                 user_id=user_id,
-                action=AuditAction.DOCUMENT_DOWNLOAD,
-                entity_type="document",
+                action=action,
+                entity_type=entity_type,
                 entity_id=document_id,
                 result=result,
                 correlation_id=UUID(correlation_id) if correlation_id else None,
@@ -231,6 +276,8 @@ class DocumentService:
         user_id: UUID,
         document_id: UUID,
         payload: DocumentExtractRequest,
+        *,
+        actor: AuditActor = AuditActor.USER,
     ) -> DocumentRecord:
         """Enregistre ou lance l'extraction texte native d'un document PDF."""
 
@@ -239,13 +286,8 @@ class DocumentService:
             document = await self._update_document_fields(user_id, document_id, changes)
             return await self._classify_tax_document(user_id, document)
 
-        document = await self.get_document(user_id, document_id)
-        downloaded_file = self._storage_service.download_document_file(
-            user_id=user_id,
-            document_type=document.document_type,
-            file_path=document.file_path,
-            file_hash=document.file_hash,
-            mime_type=document.mime_type,
+        downloaded_file = await self._read_document_file(
+            user_id, document_id, AuditAction.DOCUMENT_EXTRACTION_READ, actor=actor
         )
         extraction = DocumentExtractionService().extract_document(
             downloaded_file.content,
@@ -338,7 +380,7 @@ class DocumentService:
         if not classification.is_tax_relevant:
             return document
         await self._session.commit()
-        return await self.get_document(user_id, document.id)
+        return await self._get_document_record(user_id, document.id)
 
     async def _update_document_fields(
         self,
@@ -371,7 +413,9 @@ class DocumentService:
             await self._session.commit()
         return _document_from_row(row)
 
-    async def _fetch_document(self, user_id: UUID, document_id: UUID):
+    async def _get_document_record(
+        self, user_id: UUID, document_id: UUID
+    ) -> DocumentRecord:
         result = await self._session.execute(
             text(
                 f"""
@@ -383,7 +427,10 @@ class DocumentService:
             ),
             {"document_id": document_id, "user_id": user_id},
         )
-        return result.mappings().first()
+        row = result.mappings().first()
+        if row is None:
+            raise_document_not_found()
+        return _document_from_row(row)
 
     async def _fetch_document_by_hash(self, user_id: UUID, file_hash: str):
         result = await self._session.execute(

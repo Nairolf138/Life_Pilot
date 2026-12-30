@@ -37,6 +37,22 @@ def bearer(user_id):
     return {"Authorization": f"Bearer {token}"}
 
 
+async def document_audit_events(db_session):
+    events = await db_session.execute(
+        text(
+            """
+            SELECT action, user_id, result, correlation_id, entity_id, entity_type, actor,
+                   created_at,
+                   (before_json IS NULL AND after_json IS NULL AND reason IS NULL) AS payload_empty
+            FROM audit_logs
+            """
+        )
+    )
+    rows = events.all()
+    assert all(row.created_at is not None and row.payload_empty for row in rows)
+    return rows
+
+
 @pytest.mark.parametrize("route", [UPLOAD, N8N_UPLOAD])
 async def test_multipart_limit_also_applies_to_streams_without_content_length(
     client, route
@@ -129,16 +145,7 @@ async def test_private_download_checks_owner_and_file_integrity(
     altered = await client.get(url, headers=headers)
     assert altered.status_code == 409
 
-    events = await db_session.execute(
-        text(
-            """
-            SELECT user_id, result, correlation_id, entity_id, entity_type, actor, created_at,
-                   (before_json IS NULL AND after_json IS NULL AND reason IS NULL) AS payload_empty
-            FROM audit_logs WHERE action = 'document_download'
-            """
-        )
-    )
-    rows = events.all()
+    rows = await document_audit_events(db_session)
     expected = {
         UUID(unauthorized.headers[CORRELATION_ID_HEADER]): (
             accounts["other"],
@@ -149,13 +156,81 @@ async def test_private_download_checks_owner_and_file_integrity(
     }
     assert len(rows) == len(expected)
     for row in rows:
+        assert row.action == "document_download"
         assert (row.user_id, row.result) == expected[row.correlation_id]
         assert row.entity_id == UUID(document_id)
         assert row.entity_type == "document" and row.actor == "user"
-        assert row.created_at is not None and row.payload_empty
 
 
-async def test_download_requires_a_successful_audit_write(client, db_session, accounts):
+async def test_metadata_audits_list_and_detail_without_exposing_other_accounts(
+    client, db_session, accounts
+):
+    owner = bearer(accounts["owner"])
+    other = bearer(accounts["other"])
+    uploaded = await client.post(
+        UPLOAD,
+        headers=owner,
+        data={"document_type": "invoice"},
+        files={"file": ("fixture.txt", b"Document prive fictif", "text/plain")},
+    )
+    assert uploaded.status_code == 201, uploaded.text
+    document_id = UUID(uploaded.json()["document"]["id"])
+    url = f"/documents/{document_id}"
+
+    listing = await client.get("/documents", headers=owner)
+    assert listing.status_code == 200
+    assert [document["id"] for document in listing.json()] == [str(document_id)]
+    other_listing = await client.get("/documents", headers=other)
+    assert other_listing.status_code == 200 and other_listing.json() == []
+    detail = await client.get(url, headers=owner)
+    assert detail.status_code == 200 and detail.json()["id"] == str(document_id)
+    refused = await client.get(url, headers=other)
+    assert refused.status_code == 404
+
+    expected = {
+        UUID(listing.headers[CORRELATION_ID_HEADER]): (
+            accounts["owner"],
+            "document_collection",
+            None,
+            "success",
+        ),
+        UUID(other_listing.headers[CORRELATION_ID_HEADER]): (
+            accounts["other"],
+            "document_collection",
+            None,
+            "success",
+        ),
+        UUID(detail.headers[CORRELATION_ID_HEADER]): (
+            accounts["owner"],
+            "document",
+            document_id,
+            "success",
+        ),
+        UUID(refused.headers[CORRELATION_ID_HEADER]): (
+            accounts["other"],
+            "document",
+            document_id,
+            "failure",
+        ),
+    }
+    events = await document_audit_events(db_session)
+    assert len(events) == len(expected)
+    for event in events:
+        assert event.action == "document_read" and event.actor == "user"
+        assert (
+            event.user_id,
+            event.entity_type,
+            event.entity_id,
+            event.result,
+        ) == expected[event.correlation_id]
+
+
+@pytest.mark.parametrize(
+    ("suffix", "action"), [("/download", "document_download"), ("", "document_read")]
+)
+async def test_private_read_requires_a_successful_audit_write(
+    client, db_session, accounts, suffix, action
+):
     headers = bearer(accounts["owner"])
     content = b"Contenu prive synthetique"
     upload = await client.post(
@@ -165,11 +240,12 @@ async def test_download_requires_a_successful_audit_write(client, db_session, ac
         files={"file": ("fixture.txt", content, "text/plain")},
     )
     assert upload.status_code == 201, upload.text
-    url = f"/documents/{upload.json()['document']['id']}/download"
+    document_id = upload.json()["document"]["id"]
+    url = f"/documents/{document_id}{suffix}"
     await db_session.execute(
         text(
-            "ALTER TABLE audit_logs ADD CONSTRAINT fixture_download_audit_failure"
-            " CHECK (action <> 'document_download')"
+            "ALTER TABLE audit_logs ADD CONSTRAINT fixture_read_audit_failure"
+            " CHECK (action NOT IN ('document_download', 'document_read'))"
         )
     )
     await db_session.commit()
@@ -183,15 +259,21 @@ async def test_download_requires_a_successful_audit_write(client, db_session, ac
         failed = await error_client.get(url, headers=headers)
     assert failed.status_code == 500
     assert content not in failed.content
+    assert document_id.encode() not in failed.content
     assert await db_session.scalar(text("SELECT count(*) FROM audit_logs")) == 0
 
     await db_session.execute(
-        text("ALTER TABLE audit_logs DROP CONSTRAINT fixture_download_audit_failure")
+        text("ALTER TABLE audit_logs DROP CONSTRAINT fixture_read_audit_failure")
     )
     await db_session.commit()
     retried = await client.get(url, headers=headers)
-    assert retried.status_code == 200 and retried.content == content
-    assert await db_session.scalar(text("SELECT result FROM audit_logs")) == "success"
+    assert retried.status_code == 200
+    if suffix:
+        assert retried.content == content
+    else:
+        assert retried.json()["id"] == document_id
+    (event,) = await document_audit_events(db_session)
+    assert event.action == action and event.result == "success"
 
 
 async def test_internal_upload_checks_pdf_content(
@@ -221,3 +303,40 @@ async def test_internal_upload_checks_pdf_content(
     assert accepted.status_code == 201, accepted.text
     assert accepted.json()["document"]["mime_type"] == "application/pdf"
     assert accepted.json()["extraction"]["extraction_status"] == "text_extracted"
+
+    document_id = UUID(accepted.json()["document"]["id"])
+    extract_url = f"/documents/{document_id}/extract"
+    refused = await client.post(extract_url, headers=bearer(accounts["other"]))
+    assert refused.status_code == 404
+    extracted = await client.post(extract_url, headers=bearer(accounts["owner"]))
+    assert (
+        extracted.status_code == 200
+        and extracted.json()["extraction_status"] == "text_extracted"
+    )
+    expected = {
+        UUID(accepted.headers[CORRELATION_ID_HEADER]): (
+            accounts["owner"],
+            "n8n",
+            "success",
+        ),
+        UUID(refused.headers[CORRELATION_ID_HEADER]): (
+            accounts["other"],
+            "user",
+            "failure",
+        ),
+        UUID(extracted.headers[CORRELATION_ID_HEADER]): (
+            accounts["owner"],
+            "user",
+            "success",
+        ),
+    }
+    events = await document_audit_events(db_session)
+    assert len(events) == len(expected)
+    for event in events:
+        assert (
+            event.action == "document_extraction_read"
+            and event.entity_id == document_id
+        )
+        assert (event.user_id, event.actor, event.result) == expected[
+            event.correlation_id
+        ]

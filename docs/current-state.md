@@ -101,8 +101,12 @@ Les tests HTTP sur PostgreSQL et stockage local couvrent les deux routes de dép
 
 ## Phase 1, audit des téléchargements privés
 
-Les tests HTTP sur PostgreSQL et stockage local vérifient l’écriture d’un événement corrélé pour le téléchargement autorisé, le refus à un autre compte et la détection d’un fichier altéré. Une panne d’écriture simulée par PostgreSQL empêche l’envoi du document. La migration préserve les anciens événements. L’audit des autres accès documentaires reste à valider pour LP1-05. [Règles d’audit](security.md#audit-trail) et [tests des téléchargements](../tests/integration/test_document_file_controls.py)
+Les tests HTTP sur PostgreSQL et stockage local vérifient l’écriture d’un événement corrélé pour le téléchargement autorisé, le refus à un autre compte et la détection d’un fichier altéré. Une panne d’écriture simulée par PostgreSQL empêche l’envoi du document. La migration préserve les anciens événements. [Règles d’audit](security.md#audit-trail) et [tests des téléchargements](../tests/integration/test_document_file_controls.py)
 
 ## Phase 1, droits PostgreSQL du journal d’audit
 
 Le mode Compose restreint sépare la connexion de l’API du compte propriétaire du schéma. Les tests HTTP, dont le parcours financier synthétique complet, s’exécutent sous le rôle restreint. Les tests SQL contrôlent l’insertion d’événements, la consultation par le propriétaire du schéma, le refus de lecture et de modification par le rôle applicatif et l’attribution des horodatages par PostgreSQL. [Installation et mise à jour](developpement-local.md#séparer-les-droits-postgresql-de-lapi-et-des-migrations) et [tests des droits](../tests/integration/test_audit_permissions.py)
+
+## Phase 1, audit des consultations documentaires
+
+Les tests HTTP sur PostgreSQL vérifient la corrélation des consultations de listes et de détails, l’isolation entre comptes et le refus d’envoyer les métadonnées quand le journal est indisponible. Les lectures de fichiers destinées à l’extraction sont tracées avec leur résultat, y compris un refus intercompte et un appel n8n simulé. Le journal conserve les identifiants techniques, l’horodatage et le résultat. Des documents fictifs sont utilisés dans ces scénarios. [Règles d’audit](security.md#audit-trail) et [tests des consultations](../tests/integration/test_document_file_controls.py)
