@@ -33,6 +33,8 @@ class AuditAction(StrEnum):
     MATCHING = "matching"
     LOGIN = "login"
     DOCUMENT_DOWNLOAD = "document_download"
+    DOCUMENT_READ = "document_read"
+    DOCUMENT_EXTRACTION_READ = "document_extraction_read"
 
 
 class AuditResult(StrEnum):

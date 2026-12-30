@@ -180,6 +180,17 @@ d’accès ou d’intégrité est journalisé avec `failure`. L’API transmet l
 après avoir enregistré `success`. Le journal reçoit uniquement des identifiants
 techniques, un horodatage et le résultat.
 
+Les consultations authentifiées de la liste et du détail des documents
+journalisent un événement `document_read` avant l’envoi des métadonnées. Une
+liste produit un événement sur la collection du compte, sans énumérer les
+documents renvoyés. Le détail enregistre le document visé et le résultat du
+contrôle d’accès.
+
+La lecture du fichier pour une extraction native produit un événement
+`document_extraction_read`. Le résultat porte sur l’accès au fichier et la
+vérification de son empreinte. L’acteur vaut `user` pour un appel authentifié
+et `n8n` pour le flux interne. Le statut OCR figure sur le document.
+
 Chaque événement est corrélé à l’en-tête `X-Correlation-ID` renvoyé par l’API. Le
 serveur conserve un UUID fourni par le client sous sa forme canonique. Il
 génère un UUID en cas d’en-tête absent ou invalide.

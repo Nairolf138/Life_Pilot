@@ -11,6 +11,7 @@ PREVIEW_MIGRATION = "007_assistant_action_previews.sql"
 AUDIT_MIGRATION = "008_audit_login.sql"
 RATE_LIMIT_MIGRATION = "009_auth_rate_limits.sql"
 DOWNLOAD_AUDIT_MIGRATION = "010_audit_document_download.sql"
+READ_AUDIT_MIGRATION = "011_audit_document_reads.sql"
 
 
 @pytest.mark.asyncio
@@ -25,6 +26,8 @@ async def test_migrations_replay_and_upgrade(isolated_database, tmp_path):
     rate_limit_script.unlink()
     download_audit_script = scripts / "migrations" / DOWNLOAD_AUDIT_MIGRATION
     download_audit_script.unlink()
+    read_audit_script = scripts / "migrations" / READ_AUDIT_MIGRATION
+    read_audit_script.unlink()
     url = isolated_database.render_as_string(hide_password=False)
     first = await asyncpg.connect(url)
     second = await asyncpg.connect(url)
@@ -103,7 +106,22 @@ async def test_migrations_replay_and_upgrade(isolated_database, tmp_path):
                 " VALUES ('user', 'document_download', 'document')"
             )
 
-        new_script = scripts / "migrations/011_test.sql"
+        shutil.copyfile(SQL / "migrations" / READ_AUDIT_MIGRATION, read_audit_script)
+        await migrate(first, scripts)
+        assert await first.fetchval("SELECT count(*) FROM lifepilot_migrations") == 13
+        assert (
+            await first.fetchrow("SELECT * FROM audit_logs WHERE id = $1", event["id"])
+            == event
+        )
+        with pytest.raises(
+            asyncpg.CheckViolationError, match="audit_logs_document_read_result_check"
+        ):
+            await first.execute(
+                "INSERT INTO audit_logs (actor, action, entity_type)"
+                " VALUES ('user', 'document_read', 'document')"
+            )
+
+        new_script = scripts / "migrations/012_test.sql"
         new_script.write_text("CREATE TABLE migration_probe (id int); SELECT 1 / 0;")
         with pytest.raises(asyncpg.DivisionByZeroError):
             await migrate(first, scripts)
