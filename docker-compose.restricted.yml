@@ -1,0 +1,6 @@
+services:
+  api:
+    environment:
+      DATABASE_URL: postgresql+asyncpg://lifepilot_api:${POSTGRES_API_PASSWORD:?POSTGRES_API_PASSWORD requis}@postgres:5432/${POSTGRES_DB}
+      POSTGRES_PASSWORD: ""
+    command: ["./start.sh", "--skip-migrations"]

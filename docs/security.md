@@ -184,6 +184,13 @@ Chaque événement est corrélé à l’en-tête `X-Correlation-ID` renvoyé par
 serveur conserve un UUID fourni par le client sous sa forme canonique. Il
 génère un UUID en cas d’en-tête absent ou invalide.
 
+En mode Compose restreint, le rôle PostgreSQL `lifepilot_api` peut uniquement
+insérer les champs applicatifs du journal d’audit. PostgreSQL attribue
+l’identifiant et les horodatages. Les droits de consultation et d’administration
+du journal restent au rôle de migration. La configuration Compose de
+développement utilise le compte propriétaire du schéma pour les deux usages.
+[Installation du mode restreint](developpement-local.md#séparer-les-droits-postgresql-de-lapi-et-des-migrations)
+
 ## Sauvegardes chiffrées
 
 - Les sauvegardes de base de données, fichiers, buckets, volumes et exports
