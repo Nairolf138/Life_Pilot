@@ -142,5 +142,18 @@ jobs:
           tail -n 5 "$migration_log"
       - run: docker compose --profile redis --profile n8n --profile minio up --wait --wait-timeout 180
       - run: python3 tests/check_compose_network.py --running
+      - name: Vérifier les droits de l’API sur le journal PostgreSQL
+        run: |
+          export POSTGRES_API_PASSWORD="$(openssl rand -hex 32)"
+          docker compose exec -T postgres sh -ec '
+            psql -X -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB"
+          ' < database/permissions/api_runtime.sql
+          printf '%s\n%s\n' "$POSTGRES_API_PASSWORD" "$POSTGRES_API_PASSWORD" |
+            docker compose exec -T postgres sh -ec '
+              psql -X -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "\password lifepilot_api"
+            '
+          docker compose -f docker-compose.yml -f docker-compose.restricted.yml \
+            up --no-deps --force-recreate --wait api
+          docker compose exec -T api python - < tests/check_audit_runtime.py
       - if: always()
         run: docker compose --profile redis --profile n8n --profile minio down -v

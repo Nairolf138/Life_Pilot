@@ -76,6 +76,8 @@ async def db_engine(isolated_database):
     )
     try:
         await migrate(conn, REPO_ROOT / "database")
+        permissions = REPO_ROOT / "database/permissions/api_runtime.sql"
+        await conn.execute(permissions.read_text())
     finally:
         await conn.close()
     engine = create_async_engine(isolated_database.set(drivername="postgresql+asyncpg"))
@@ -106,12 +108,15 @@ async def client(db_engine, tmp_path, monkeypatch):
     get_settings.cache_clear()
     import app.db.session as db_session_module
 
-    monkeypatch.setattr(db_session_module, "engine", db_engine)
+    api_engine = create_async_engine(
+        db_engine.url, connect_args={"server_settings": {"role": "lifepilot_api"}}
+    )
+    monkeypatch.setattr(db_session_module, "engine", api_engine)
     monkeypatch.setattr(
         db_session_module,
         "AsyncSessionLocal",
         async_sessionmaker(
-            bind=db_engine,
+            bind=api_engine,
             autoflush=False,
             expire_on_commit=False,
         ),
@@ -119,9 +124,12 @@ async def client(db_engine, tmp_path, monkeypatch):
 
     from app.main import create_app
 
-    app = create_app()
-    async with httpx.AsyncClient(
-        transport=httpx.ASGITransport(app=app), base_url="http://testserver"
-    ) as async_client:
-        yield async_client
-    get_settings.cache_clear()
+    try:
+        app = create_app()
+        async with httpx.AsyncClient(
+            transport=httpx.ASGITransport(app=app), base_url="http://testserver"
+        ) as async_client:
+            yield async_client
+    finally:
+        await api_engine.dispose()
+        get_settings.cache_clear()

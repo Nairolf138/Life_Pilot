@@ -162,6 +162,32 @@ Si le schéma est partiel, contient des objets supplémentaires ou si le catalog
 
 Après adoption, revenez au checkout actuel et exécutez `docker compose -p lifepilot-adoption up --build --wait api` dans le même projet isolé. Contrôlez `/health`, les douze entrées de migration et le résultat des lectures métier utilisées pour vérifier la sauvegarde. La preuve disponible porte sur une base historique synthétique. La revue des droits et la restauration complète des documents relèvent de G1.
 
+## Séparer les droits PostgreSQL de l’API et des migrations
+
+Utilisez `docker-compose.restricted.yml` sur une base dédiée à LifePilot pour démarrer l’API avec le rôle `lifepilot_api`. Le compte configuré par `POSTGRES_USER` possède le schéma et applique les migrations. Placez une valeur distincte produite par `openssl rand -hex 32` dans `POSTGRES_API_PASSWORD` du fichier `.env` privé. [Droits sur le journal](security.md#audit-trail)
+
+Depuis un clone vierge, après avoir préparé le fichier `.env`, démarrez PostgreSQL et construisez l’image API dans le projet choisi. Sur un projet existant, utilisez son nom et arrêtez l’API avant de préparer la base.
+
+```sh
+docker compose -p lifepilot-dev up --wait postgres
+docker compose -p lifepilot-dev build api
+docker compose -p lifepilot-dev run --rm --no-deps api python -m app.db.migrate /srv/database
+docker compose -p lifepilot-dev exec -T postgres sh -ec '
+  psql -X -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB"
+' < database/permissions/api_runtime.sql
+```
+
+À la création du rôle ou lors d’une rotation, entrez deux fois la valeur de `POSTGRES_API_PASSWORD` à l’invite de `psql`.
+
+```sh
+docker compose -p lifepilot-dev exec postgres sh -ec '
+  psql -X -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "\password lifepilot_api"
+'
+docker compose -p lifepilot-dev -f docker-compose.yml -f docker-compose.restricted.yml up --build --wait
+```
+
+Lors d’une mise à jour ou après restauration d’une sauvegarde, appliquez les migrations puis le script de droits avant de redémarrer l’API en mode restreint. Le dump PostgreSQL exclut les droits. Pour revenir au démarrage de développement, relancez le projet avec le fichier Compose de base. Le compte configuré par `POSTGRES_USER` reprend alors les connexions de l’API.
+
 ## Dépendances et tests
 
 | Composant | Noyau | Installation verrouillée |
