@@ -63,6 +63,7 @@ La suite locale compte 48 tests réussis, dont le parcours CSV jusqu’au tablea
 
 GitHub Actions a validé les jobs Web et API/PostgreSQL sur la PR #63, y compris les audits des deux écosystèmes. [Exécution de référence](https://github.com/Nairolf138/Life_Pilot/actions/runs/47465869305)
 
+Le catalogue public GitHub signale aussi `minimatch` 11.0.10 sur la chaîne du lint TypeScript de `main` au commit `fbaffe9`. Une surcharge pnpm limitée à `@typescript-eslint/typescript-estree` 8.74.0 fixe cette résolution à 11.0.25. [GHSA-p9q2-3w37-w9wr](https://github.com/advisories/GHSA-p9q2-3w37-w9wr)
 
 ## Phase 1, réseau Compose
 
