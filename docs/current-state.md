@@ -65,6 +65,8 @@ GitHub Actions a validé les jobs Web et API/PostgreSQL sur la PR #63, y compris
 
 Le catalogue public GitHub signale aussi `minimatch` 11.0.10 sur la chaîne du lint TypeScript de `main` au commit `fbaffe9`. Une surcharge pnpm limitée à `@typescript-eslint/typescript-estree` 8.74.0 fixe cette résolution à 11.0.25. [GHSA-p9q2-3w37-w9wr](https://github.com/advisories/GHSA-p9q2-3w37-w9wr)
 
+L’audit de la PR #75 signale `js-yaml` 4.3.2 sur la chaîne ESLint. Une surcharge pnpm limitée à `@eslint/eslintrc` fixe cette résolution à 4.3.3. [GHSA-2xrw-5p2q-h55j](https://github.com/advisories/GHSA-2xrw-5p2q-h55j)
+
 ## Phase 1, réseau Compose
 
 LP1-04 isole PostgreSQL et MinIO sur le réseau de données, Redis dans le réseau cache et n8n dans le réseau d’automatisation. Les services internes ne publient aucun port. Le Web et l’API gardent leurs points d’entrée de bouclage. L’accès distant repose sur un tunnel SSH via le VPN privé de l’hôte. [Topologie et procédure](developpement-local.md#réseau-et-accès-privé)
@@ -111,3 +113,9 @@ Le mode Compose restreint sépare la connexion de l’API du compte propriétair
 ## Phase 1, audit des consultations documentaires
 
 Les tests HTTP sur PostgreSQL vérifient la corrélation des consultations de listes et de détails, l’isolation entre comptes et le refus d’envoyer les métadonnées quand le journal est indisponible. Les lectures de fichiers destinées à l’extraction sont tracées avec leur résultat, y compris un refus intercompte et un appel n8n simulé. Le journal conserve les identifiants techniques, l’horodatage et le résultat. Des documents fictifs sont utilisés dans ces scénarios. [Règles d’audit](security.md#audit-trail) et [tests des consultations](../tests/integration/test_document_file_controls.py)
+
+## Phase 1, sauvegarde du stockage local
+
+LP1-06 couvre la sauvegarde chiffrée de PostgreSQL et du volume documentaire par défaut. Le scénario Compose crée deux projets indépendants et restaure les données fictives dans une cible vierge. Il contrôle les montants décimaux, les devises, la date et la provenance de transaction, le lien entre facture et transaction et le téléchargement du fichier avec vérification de son empreinte. Il teste les refus d’une archive altérée, d’une base déjà initialisée et d’un volume documentaire rempli. [Test de restauration](../tests/check_local_backup.sh)
+
+La copie chiffrée sur un stockage hors machine, la restauration complète de n8n et la répétition de la procédure de mise à jour et de retour arrière sur l’hôte cible restent à vérifier. [Procédure de restauration locale et retour arrière](developpement-local.md#sauvegarder-et-restaurer-le-stockage-local)

@@ -142,6 +142,10 @@ jobs:
           tail -n 5 "$migration_log"
       - run: docker compose --profile redis --profile n8n --profile minio up --wait --wait-timeout 180
       - run: python3 tests/check_compose_network.py --running
+      - name: Tester la restauration du stockage local chiffré
+        run: |
+          api_image=$(docker inspect --format '{{.Config.Image}}' "$(docker compose ps -q api)")
+          bash tests/check_local_backup.sh "$api_image"
       - name: Vérifier les droits de l’API sur le journal PostgreSQL
         run: |
           export POSTGRES_API_PASSWORD="$(openssl rand -hex 32)"

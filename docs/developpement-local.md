@@ -26,7 +26,7 @@ Compose transmet `JWT_SECRET` à l’API comme `SECRET_KEY`. Si vous lancez l’
 
 Gardez le mot de passe PostgreSQL au format hexadécimal pour son interpolation dans l’URL. Si un port est pris, changez `WEB_PORT` ou `API_PORT` et l’URL `NEXT_PUBLIC_*` correspondante, puis reconstruisez le Web. Les variables publiques sont intégrées au build et l’origine Web configure CORS. L’URL interne `http://api:8000` sert aux requêtes depuis le serveur Next.js.
 
-`docker compose -p lifepilot-dev down` arrête le projet et conserve ses volumes. Les scripts actuels de sauvegarde visent MinIO et n8n. La sauvegarde et la restauration du volume de documents local relèvent de LP1-06.
+`docker compose -p lifepilot-dev down` arrête le projet et conserve ses volumes. Pour produire une copie chiffrée de PostgreSQL et du volume documentaire, suivez la [procédure de sauvegarde et de restauration](#sauvegarder-et-restaurer-le-stockage-local).
 
 ## Réseau et accès privé
 
@@ -116,6 +116,36 @@ docker compose -p lifepilot-n8n-adoption --profile n8n run --rm --no-deps -T n8n
 ```
 
 Vérifiez les workflows importés et leurs identifiants avant activation. L’archive d’adoption contient des données privées chiffrées. Conservez sa clé sous accès restreint et séparément de l’archive après le transfert. Pour revenir en arrière, redémarrez l’ancienne configuration avec sa base PostgreSQL et son volume d’origine.
+
+## Sauvegarder et restaurer le stockage local
+
+Cette procédure couvre PostgreSQL et le volume `api_documents` du profil par défaut (`STORAGE_BACKEND=local`). Installez GnuPG et fournissez `BACKUP_ENCRYPTION_PASSPHRASE` depuis un coffre de secrets. Choisissez un répertoire privé hors du dépôt pour la sortie. Les scripts manipulent également le dump et les fichiers en clair dans un répertoire temporaire privé. Sur un hôte avec des données réelles, définissez `TMPDIR` sur un espace privé et chiffré.
+
+Suspendez les écritures de l’API, de n8n et des autres clients pendant la copie de PostgreSQL et des documents, puis reprenez-les après le succès de la commande. PostgreSQL doit rester démarré et l’image API du projet doit être disponible. Pour le socle seul, utilisez les commandes suivantes.
+
+```sh
+docker compose -p lifepilot-dev stop api
+COMPOSE_PROJECT_NAME=lifepilot-dev scripts/backup.sh --encrypt --skip-n8n \
+  --output-dir /chemin/prive/sauvegardes
+docker compose -p lifepilot-dev start api
+```
+
+Copiez le fichier `.tar.gz.gpg` et son fichier `.sha256` dans le même répertoire privé hors machine. Conservez la phrase secrète séparément. Vérifiez le transfert avec `sha256sum -c` depuis le répertoire des deux fichiers.
+
+Pour tester la restauration, utilisez un nouveau projet Compose et la version de LifePilot qui a produit la sauvegarde. Démarrez uniquement PostgreSQL. L’API utilisera le volume du nouveau projet et les clients du projet d’origine peuvent rester arrêtés pendant la vérification.
+
+```sh
+docker compose -p lifepilot-restauration build api
+docker compose -p lifepilot-restauration up --wait postgres
+COMPOSE_PROJECT_NAME=lifepilot-restauration scripts/restore.sh \
+  /chemin/prive/sauvegardes/lifepilot-backup-HORODATAGE.tar.gz.gpg --decrypt
+docker compose -p lifepilot-restauration run --rm --no-deps -T api \
+  python -m app.db.migrate /srv/database
+```
+
+Le script vérifie le fichier `.sha256` lorsqu’il accompagne l’archive. La restauration locale exige une base sans tables publiques et un volume documentaire vide. Les droits PostgreSQL sont exclus du dump. Réappliquez les droits si vous utilisez [le mode restreint](#séparer-les-droits-postgresql-de-lapi-et-des-migrations). Vérifiez ensuite des valeurs financières et leur provenance, ainsi que l’accès du propriétaire aux documents et leurs empreintes. L’API et le Web peuvent être démarrés sur des ports de bouclage distincts pour cette vérification.
+
+Avant une mise à jour, testez la sauvegarde sur la version qui l’a produite, puis vérifiez les migrations et le parcours métier sur la copie mise à jour. Pour revenir à la version précédente, repartez de cette sauvegarde avec cette version dans un projet distinct. En cas d’interruption entre l’import PostgreSQL et la copie des fichiers, relancez la restauration dans un nouveau projet vierge. Conservez le projet et la sauvegarde d’origine jusqu’à la fin des vérifications. Les exports n8n suivent une procédure distincte.
 
 ## Migrations et retour arrière
 

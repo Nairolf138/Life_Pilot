@@ -232,19 +232,21 @@ développement utilise le compte propriétaire du schéma pour les deux usages.
   compressé. En production, utiliser `scripts/backup.sh --encrypt` avec la
   variable `BACKUP_ENCRYPTION_PASSPHRASE` fournie par un coffre de secrets, puis
   copier l'archive et son fichier `.sha256` vers un stockage privé hors serveur.
-- **Documents — quotidien** : inclure chaque jour les documents MinIO ou le
-  volume fichiers dans la même sauvegarde. Vérifier que `MINIO_BUCKET` pointe
-  vers le bucket documentaire attendu et que le stockage de destination n'est ni
-  public ni versionné dans Git.
+- **Documents — quotidien** : conserver PostgreSQL et les documents dans la même
+  archive. Suspendre les écritures pendant la copie des deux sources. Le mode
+  local sauvegarde le volume `api_documents`. Pour `STORAGE_BACKEND=s3`,
+  vérifier que `MINIO_BUCKET` pointe vers le bucket documentaire attendu.
+  Utiliser un répertoire temporaire privé et chiffré pour les données sensibles.
+  [Procédure pour le volume local](developpement-local.md#sauvegarder-et-restaurer-le-stockage-local)
 - **Configuration n8n — hebdomadaire** : conserver au moins un export n8n par
   semaine. Le script tente d'exporter workflows et credentials chiffrés via le
   CLI n8n ; si l'export n'est pas possible, journaliser l'échec et planifier un
   export manuel avant toute modification majeure des automatisations.
 - **Test de restauration — mensuel** : restaurer mensuellement la dernière
-  sauvegarde sur un environnement isolé avec `scripts/restore.sh`, valider les
-  contrôles minimaux post-restauration, puis vérifier manuellement un parcours
-  métier incluant l'accès à la base, la présence de documents et un workflow n8n
-  représentatif.
+  sauvegarde sur un environnement isolé avec `scripts/restore.sh`. Le script
+  vérifie l’empreinte de l’archive si le fichier `.sha256` est présent. Vérifier
+  ensuite les données financières, l’accès aux documents et leurs empreintes.
+  Tester séparément l’import des exports n8n et un workflow représentatif.
 
 ## Contrôles qualité de sécurité automatisés
 
