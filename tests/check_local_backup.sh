@@ -53,7 +53,7 @@ if COMPOSE_PROJECT_NAME="$target_project" scripts/restore.sh "$fixture_dir/alter
   echo "L’archive altérée aurait dû être refusée" >&2
   exit 1
 fi
-grep -q 'Backup archive checksum mismatch' "$fixture_dir/refus.log"
+grep 'Backup archive checksum mismatch' "$fixture_dir/refus.log"
 
 docker compose -p "$target_project" exec -T postgres sh -ec '
   psql -X -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "CREATE TABLE restore_guard_fixture (id integer)"'
@@ -62,7 +62,7 @@ if COMPOSE_PROJECT_NAME="$target_project" scripts/restore.sh "$archive" \
   echo "La base déjà initialisée aurait dû être refusée" >&2
   exit 1
 fi
-grep -q 'PostgreSQL database for a local restore must be empty' "$fixture_dir/refus.log"
+grep 'PostgreSQL database for a local restore must be empty' "$fixture_dir/refus.log"
 docker compose -p "$target_project" exec -T postgres sh -ec '
   psql -X -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "DROP TABLE restore_guard_fixture"'
 
@@ -76,5 +76,5 @@ if COMPOSE_PROJECT_NAME="$target_project" scripts/restore.sh "$archive" \
   echo "Le volume déjà rempli aurait dû être refusé" >&2
   exit 1
 fi
-grep -q 'target api_documents volume must be empty' "$fixture_dir/refus.log"
+grep 'target api_documents volume must be empty' "$fixture_dir/refus.log"
 docker compose -p "$source_project" run --rm --no-deps -T api python - verify < tests/check_local_backup_data.py

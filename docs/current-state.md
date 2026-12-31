@@ -65,6 +65,8 @@ GitHub Actions a validé les jobs Web et API/PostgreSQL sur la PR #63, y compris
 
 Le catalogue public GitHub signale aussi `minimatch` 11.0.10 sur la chaîne du lint TypeScript de `main` au commit `fbaffe9`. Une surcharge pnpm limitée à `@typescript-eslint/typescript-estree` 8.74.0 fixe cette résolution à 11.0.25. [GHSA-p9q2-3w37-w9wr](https://github.com/advisories/GHSA-p9q2-3w37-w9wr)
 
+L’audit de la PR #75 signale `js-yaml` 4.3.2 sur la chaîne ESLint. Une surcharge pnpm limitée à `@eslint/eslintrc` fixe cette résolution à 4.3.3. [GHSA-2xrw-5p2q-h55j](https://github.com/advisories/GHSA-2xrw-5p2q-h55j)
+
 ## Phase 1, réseau Compose
 
 LP1-04 isole PostgreSQL et MinIO sur le réseau de données, Redis dans le réseau cache et n8n dans le réseau d’automatisation. Les services internes ne publient aucun port. Le Web et l’API gardent leurs points d’entrée de bouclage. L’accès distant repose sur un tunnel SSH via le VPN privé de l’hôte. [Topologie et procédure](developpement-local.md#réseau-et-accès-privé)
