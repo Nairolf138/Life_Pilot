@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
+umask 077
 
 usage() {
   cat <<'USAGE'
@@ -7,7 +8,7 @@ Usage: scripts/backup.sh [--encrypt] [--output-dir DIR] [--env-file FILE] [--ski
 
 Creates a timestamped compressed backup archive containing:
   - PostgreSQL dump from the docker compose postgres service
-  - MinIO documents export when the configured S3 client is available, otherwise the minio_data volume
+  - Local api_documents volume or configured MinIO/S3 documents
   - n8n workflow/credential export when possible
 
 Options:
@@ -26,6 +27,7 @@ ENCRYPT=false
 SKIP_N8N=false
 PROJECT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 COMPOSE=(docker compose)
+source "$PROJECT_DIR/scripts/backup_local_documents.sh"
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
@@ -49,12 +51,17 @@ fi
 require() { command -v "$1" >/dev/null 2>&1 || { echo "Missing required command: $1" >&2; exit 1; }; }
 require docker
 require tar
-require gzip
+require sha256sum
+if [[ "$ENCRYPT" == true ]]; then
+  require gpg
+  : "${BACKUP_ENCRYPTION_PASSPHRASE:?BACKUP_ENCRYPTION_PASSPHRASE is required with --encrypt}"
+fi
 
 TIMESTAMP="$(date -u +%Y%m%dT%H%M%SZ)"
 BACKUP_NAME="lifepilot-backup-$TIMESTAMP"
 WORK_DIR="$(mktemp -d)"
-trap 'rm -rf "$WORK_DIR"' EXIT
+PUBLISH_DIR=""
+trap 'rm -rf -- "$WORK_DIR" "${PUBLISH_DIR:-}"' EXIT
 mkdir -p "$OUTPUT_DIR" "$WORK_DIR/$BACKUP_NAME" "$WORK_DIR/$BACKUP_NAME/documents" "$WORK_DIR/$BACKUP_NAME/n8n"
 
 POSTGRES_DB="${POSTGRES_DB:-lifepilot}"
@@ -78,7 +85,10 @@ echo "[backup] Dumping PostgreSQL database '$POSTGRES_DB'..."
   > "$WORK_DIR/$BACKUP_NAME/postgres.dump"
 
 echo "[backup] Backing up documents..."
-if "${COMPOSE[@]}" exec -T minio sh -lc 'command -v "${MINIO_CLIENT:-mc}" >/dev/null 2>&1'; then
+if [[ "${STORAGE_BACKEND:-local}" != s3 ]]; then
+  local_document_volume backup | tar -xf - -C "$WORK_DIR/$BACKUP_NAME/documents"
+  echo "documents_source=local_volume" >> "$WORK_DIR/$BACKUP_NAME/manifest.txt"
+elif "${COMPOSE[@]}" exec -T minio sh -lc 'command -v "${MINIO_CLIENT:-mc}" >/dev/null 2>&1'; then
   "${COMPOSE[@]}" exec -T minio sh -lc \
     'client=${MINIO_CLIENT:-mc}
      "$client" alias set local http://127.0.0.1:9000 "$MINIO_ROOT_USER" "$MINIO_ROOT_PASSWORD" >/dev/null &&
@@ -110,20 +120,21 @@ else
   echo "n8n_export=skipped_by_option" >> "$WORK_DIR/$BACKUP_NAME/manifest.txt"
 fi
 
-ARCHIVE_PATH="$OUTPUT_DIR/$BACKUP_NAME.tar.gz"
-echo "[backup] Compressing archive..."
-tar -C "$WORK_DIR" -czf "$ARCHIVE_PATH" "$BACKUP_NAME"
-
+PUBLISH_DIR="$(mktemp -d "$OUTPUT_DIR/.lifepilot-backup.XXXXXX")"
+ARCHIVE_NAME="$BACKUP_NAME.tar.gz"
 if [[ "$ENCRYPT" == true ]]; then
-  require gpg
-  : "${BACKUP_ENCRYPTION_PASSPHRASE:?BACKUP_ENCRYPTION_PASSPHRASE is required with --encrypt}"
-  echo "[backup] Encrypting archive..."
-  gpg --batch --yes --symmetric --cipher-algo AES256 \
-    --passphrase "$BACKUP_ENCRYPTION_PASSPHRASE" \
-    --output "$ARCHIVE_PATH.gpg" "$ARCHIVE_PATH"
-  rm -f "$ARCHIVE_PATH"
-  ARCHIVE_PATH="$ARCHIVE_PATH.gpg"
+  ARCHIVE_NAME="$ARCHIVE_NAME.gpg"
+  echo "[backup] Compressing and encrypting archive..."
+  tar -C "$WORK_DIR" -czf - "$BACKUP_NAME" |
+    gpg --batch --yes --pinentry-mode loopback --symmetric --cipher-algo AES256 \
+      --passphrase-fd 3 --output "$PUBLISH_DIR/$ARCHIVE_NAME" \
+      3<<<"$BACKUP_ENCRYPTION_PASSPHRASE"
+else
+  echo "[backup] Compressing archive..."
+  tar -C "$WORK_DIR" -czf "$PUBLISH_DIR/$ARCHIVE_NAME" "$BACKUP_NAME"
 fi
 
-sha256sum "$ARCHIVE_PATH" > "$ARCHIVE_PATH.sha256"
-echo "[backup] Created $ARCHIVE_PATH"
+(cd "$PUBLISH_DIR" && sha256sum "$ARCHIVE_NAME" > "$ARCHIVE_NAME.sha256")
+mv "$PUBLISH_DIR/$ARCHIVE_NAME" "$OUTPUT_DIR/$ARCHIVE_NAME"
+mv "$PUBLISH_DIR/$ARCHIVE_NAME.sha256" "$OUTPUT_DIR/$ARCHIVE_NAME.sha256"
+echo "[backup] Created $OUTPUT_DIR/$ARCHIVE_NAME"

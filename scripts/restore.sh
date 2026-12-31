@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
+umask 077
 
 usage() {
   cat <<'USAGE'
@@ -7,7 +8,7 @@ Usage: scripts/restore.sh BACKUP_ARCHIVE [--decrypt] [--env-file FILE] [--yes]
 
 Restores a Life Pilot backup created by scripts/backup.sh:
   - PostgreSQL custom dump into the docker compose postgres service
-  - documents into MinIO when the configured S3 client is available, otherwise into the minio_data volume
+  - documents into a fresh local api_documents volume or the configured MinIO/S3 storage
   - minimal post-restore checks for PostgreSQL and document backup contents
 
 Options:
@@ -25,6 +26,7 @@ DECRYPT=false
 ASSUME_YES=false
 PROJECT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 COMPOSE=(docker compose)
+source "$PROJECT_DIR/scripts/backup_local_documents.sh"
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
@@ -48,6 +50,16 @@ fi
 require() { command -v "$1" >/dev/null 2>&1 || { echo "Missing required command: $1" >&2; exit 1; }; }
 require docker
 require tar
+require sha256sum
+
+if [[ -f "$ARCHIVE.sha256" ]]; then
+  read -r expected_hash _ < "$ARCHIVE.sha256"
+  actual_hash="$(sha256sum < "$ARCHIVE")"
+  if [[ ! "$expected_hash" =~ ^[0-9a-f]{64}$ || "$expected_hash" != "${actual_hash%% *}" ]]; then
+    echo "Backup archive checksum mismatch" >&2
+    exit 1
+  fi
+fi
 
 POSTGRES_DB="${POSTGRES_DB:-lifepilot}"
 POSTGRES_USER="${POSTGRES_USER:-lifepilot}"
@@ -60,8 +72,8 @@ if [[ "$DECRYPT" == true ]]; then
   require gpg
   : "${BACKUP_ENCRYPTION_PASSPHRASE:?BACKUP_ENCRYPTION_PASSPHRASE is required with --decrypt}"
   RESTORE_ARCHIVE="$WORK_DIR/backup.tar.gz"
-  gpg --batch --yes --decrypt --passphrase "$BACKUP_ENCRYPTION_PASSPHRASE" \
-    --output "$RESTORE_ARCHIVE" "$ARCHIVE"
+  gpg --batch --yes --pinentry-mode loopback --decrypt --passphrase-fd 3 \
+    --output "$RESTORE_ARCHIVE" "$ARCHIVE" 3<<<"$BACKUP_ENCRYPTION_PASSPHRASE"
 fi
 
 if [[ "$ASSUME_YES" == false ]]; then
@@ -70,20 +82,40 @@ if [[ "$ASSUME_YES" == false ]]; then
 fi
 
 tar -C "$WORK_DIR" -xzf "$RESTORE_ARCHIVE"
-BACKUP_ROOT="$(find "$WORK_DIR" -mindepth 1 -maxdepth 1 -type d -name 'lifepilot-backup-*' | head -n 1)"
+BACKUP_ROOT="$(find "$WORK_DIR" -mindepth 1 -maxdepth 1 -type d -name 'lifepilot-backup-*' -print -quit)"
 [[ -n "$BACKUP_ROOT" && -f "$BACKUP_ROOT/postgres.dump" ]] || { echo "Invalid backup archive" >&2; exit 1; }
 
+LOCAL_DOCUMENTS=false
+if [[ -f "$BACKUP_ROOT/manifest.txt" ]] && grep -qx 'documents_source=local_volume' "$BACKUP_ROOT/manifest.txt"; then
+  LOCAL_DOCUMENTS=true
+  [[ -d "$BACKUP_ROOT/documents" ]] || { echo "Missing local documents in archive" >&2; exit 1; }
+  local_document_volume check-empty
+  database_empty="$("${COMPOSE[@]}" exec -T postgres psql -X -At -v ON_ERROR_STOP=1 \
+    --username "$POSTGRES_USER" --dbname "$POSTGRES_DB" \
+    --command "SELECT NOT EXISTS (SELECT FROM pg_tables WHERE schemaname = 'public')")"
+  if [[ "$database_empty" != t ]]; then
+    echo "The target PostgreSQL database for a local restore must be empty" >&2
+    exit 1
+  fi
+fi
+
 echo "[restore] Restoring PostgreSQL database '$POSTGRES_DB'..."
-"${COMPOSE[@]}" exec -T postgres dropdb --username "$POSTGRES_USER" --if-exists "$POSTGRES_DB"
-"${COMPOSE[@]}" exec -T postgres createdb --username "$POSTGRES_USER" "$POSTGRES_DB"
+RESTORE_OPTIONS=(--single-transaction --no-owner --no-privileges)
+if [[ "$LOCAL_DOCUMENTS" == false ]]; then
+  "${COMPOSE[@]}" exec -T postgres dropdb --username "$POSTGRES_USER" --if-exists "$POSTGRES_DB"
+  "${COMPOSE[@]}" exec -T postgres createdb --username "$POSTGRES_USER" "$POSTGRES_DB"
+  RESTORE_OPTIONS+=(--clean --if-exists)
+fi
 "${COMPOSE[@]}" exec -T postgres pg_restore \
   --username "$POSTGRES_USER" \
   --dbname "$POSTGRES_DB" \
-  --clean --if-exists --no-owner --no-privileges \
+  "${RESTORE_OPTIONS[@]}" \
   < "$BACKUP_ROOT/postgres.dump"
 
 echo "[restore] Restoring documents..."
-if [[ -d "$BACKUP_ROOT/documents" ]]; then
+if [[ "$LOCAL_DOCUMENTS" == true ]]; then
+  tar -C "$BACKUP_ROOT/documents" -cf - . | local_document_volume restore
+elif [[ -d "$BACKUP_ROOT/documents" ]]; then
   if "${COMPOSE[@]}" exec -T minio sh -lc 'command -v "${MINIO_CLIENT:-mc}" >/dev/null 2>&1'; then
     "${COMPOSE[@]}" exec -T minio rm -rf /tmp/lifepilot-documents-restore
     "${COMPOSE[@]}" cp "$BACKUP_ROOT/documents/." minio:/tmp/lifepilot-documents-restore/

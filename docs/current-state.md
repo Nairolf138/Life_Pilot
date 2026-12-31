@@ -111,3 +111,9 @@ Le mode Compose restreint sépare la connexion de l’API du compte propriétair
 ## Phase 1, audit des consultations documentaires
 
 Les tests HTTP sur PostgreSQL vérifient la corrélation des consultations de listes et de détails, l’isolation entre comptes et le refus d’envoyer les métadonnées quand le journal est indisponible. Les lectures de fichiers destinées à l’extraction sont tracées avec leur résultat, y compris un refus intercompte et un appel n8n simulé. Le journal conserve les identifiants techniques, l’horodatage et le résultat. Des documents fictifs sont utilisés dans ces scénarios. [Règles d’audit](security.md#audit-trail) et [tests des consultations](../tests/integration/test_document_file_controls.py)
+
+## Phase 1, sauvegarde du stockage local
+
+LP1-06 couvre la sauvegarde chiffrée de PostgreSQL et du volume documentaire par défaut. Le scénario Compose crée deux projets indépendants et restaure les données fictives dans une cible vierge. Il contrôle les montants décimaux, les devises, la date et la provenance de transaction, le lien entre facture et transaction et le téléchargement du fichier avec vérification de son empreinte. Il teste les refus d’une archive altérée, d’une base déjà initialisée et d’un volume documentaire rempli. [Test de restauration](../tests/check_local_backup.sh)
+
+La copie chiffrée sur un stockage hors machine, la restauration complète de n8n et la répétition de la procédure de mise à jour et de retour arrière sur l’hôte cible restent à vérifier. [Procédure de restauration locale et retour arrière](developpement-local.md#sauvegarder-et-restaurer-le-stockage-local)
